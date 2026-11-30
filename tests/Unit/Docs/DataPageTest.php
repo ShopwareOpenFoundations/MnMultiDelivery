@@ -7,7 +7,6 @@ use PHPUnit\Framework\TestCase;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
 use Shopware\Core\Framework\DataAbstractionLayer\Event\EntityWrittenContainerEvent;
-use Shopware\Core\Framework\Event\NestedEventCollection;
 
 /**
  * docs/data-and-privacy.md lists every piece of data the plugin stores (R12):
@@ -142,7 +141,7 @@ class DataPageTest extends TestCase
         $repository->method('upsert')->willReturnCallback(static function (array $data, Context $context) use (&$payload): EntityWrittenContainerEvent {
             $payload = array_merge($payload, $data);
 
-            return new EntityWrittenContainerEvent($context, new NestedEventCollection(), []);
+            return EntityWrittenContainerEvent::createWithWrittenEvents([], $context, []);
         });
         (new CustomFieldInstaller($repository))->install(Context::createDefaultContext());
 
