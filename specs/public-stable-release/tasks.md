@@ -15,7 +15,7 @@ Owner answers needed before start (architecture.md, Open questions): 8, 11 (T1);
 | T3 | Release tooling: term list, scanner, rewrite verifier, binary check, RELEASING.md | owner OQ 6 | R1, R2, R3, R4, R10, R15 | done |
 | T4 | CI for the public repository and builds in sync | T1, owner OQ 1, 2 | R8, R10, R11 | done |
 | T5 | Store API integration tests | T2, T7 | R5 | todo |
-| T6 | Separate-order placement integration tests | T2 | R6 | todo |
+| T6 | Separate-order placement integration tests | T2 | R6 | done |
 | T7 | Public API review and the 2.0.0 promise | T1 | R9, R14 | done |
 | T8 | Docs for outsiders: README, data page, SECURITY, CONTRIBUTING | T1, T7, owner OQ 1, 3, 12 | R7, R11, R12, R13, R14 | done |
 | T9 | Local release gate, consistency, docs/system and CLAUDE.md | T1–T8, owner OQ 2, 3 | R1 (files), R5–R9, R11–R14 (local part) | todo |
