@@ -193,7 +193,7 @@ Every class with the marker is in compatibility.md, and every class in compatibi
 
 ## D. Store API refusal semantics (Open question 4: keep the silent no-op)
 
-Every action answers `200` with the recalculated cart; a refused input leaves the plan as it was, and `DeliveryPlanChangedEvent` is still dispatched. Without a logged-in customer or guest: `403` `CHECKOUT__CUSTOMER_NOT_LOGGED_IN` (Shopware). An action not in the list doesn't match the route (`404`). While Multi Delivery is switched off for the sales channel every action returns the unchanged cart without the event.
+Every action answers `200` with the recalculated cart; a refused input leaves the plan as it was, and `DeliveryPlanChangedEvent` is still dispatched. Without a logged-in customer or guest: `403` `FRAMEWORK__ROUTING_CUSTOMER_NOT_LOGGED_IN` (Shopware; corrected by T9 from `CHECKOUT__CUSTOMER_NOT_LOGGED_IN`, which T2 and T5 found isn't what Shopware answers). An action not in the list doesn't match the route (`404`). While Multi Delivery is switched off for the sales channel every action returns the unchanged cart without the event.
 
 | Action | Refused input → outcome (written into the schema description) |
 |---|---|

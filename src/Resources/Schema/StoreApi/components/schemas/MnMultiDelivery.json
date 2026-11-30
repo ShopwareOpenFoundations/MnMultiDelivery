@@ -6,7 +6,7 @@
         "schemas": {
             "MnMultiDelivery": {
                 "type": "object",
-                "description": "State of the delivery planner for the current cart.",
+                "description": "State of the delivery planner for the current cart. Maps (objects keyed by an id) that are empty are serialised as empty JSON lists ([]): plan.groups, plan.assignments, plan.adjustments and their nested maps, groupNumbers, separateOrders.orders[].lineItems.",
                 "required": [
                     "apiAlias",
                     "plan",
@@ -82,7 +82,7 @@
                         "additionalProperties": {
                             "type": "integer"
                         },
-                        "description": "Display number per group id."
+                        "description": "Display number per group id. When empty, it is serialised as an empty JSON list ([]), not as an object."
                     },
                     "extraShippingCosts": {
                         "type": [
@@ -184,7 +184,7 @@
                                             "additionalProperties": {
                                                 "type": "integer"
                                             },
-                                            "description": "Quantity per top-level cart item id."
+                                            "description": "Quantity per top-level cart item id. When empty, it is serialised as an empty JSON list ([]), not as an object."
                                         },
                                         "positionPrice": {
                                             "type": "number"
@@ -267,7 +267,7 @@
                                 }
                             }
                         },
-                        "description": "Address and shipping method per group id."
+                        "description": "Address and shipping method per group id. When empty, it is serialised as an empty JSON list ([]), not as an object."
                     },
                     "assignments": {
                         "type": "object",
@@ -277,7 +277,7 @@
                                 "type": "integer"
                             }
                         },
-                        "description": "Manual rule: line item id => group id => quantity."
+                        "description": "Manual rule: line item id => group id => quantity. When empty, each level is serialised as an empty JSON list ([]), not as an object."
                     },
                     "manualGroups": {
                         "type": "array",
@@ -287,7 +287,7 @@
                     },
                     "adjustments": {
                         "type": "object",
-                        "description": "Automatic rules: strategy => line item id => group id => quantity."
+                        "description": "Automatic rules: strategy => line item id => group id => quantity. When empty, each level is serialised as an empty JSON list ([]), not as an object."
                     }
                 }
             }

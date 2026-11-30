@@ -100,7 +100,7 @@ bin/console theme:compile
 bin/console cache:clear
 ```
 
-Without `--keep-user-data` (or the administration's option to keep the data), the settings of every sales channel and the two custom field sets (*Multi Delivery* and *Multi Delivery – orders placed together*) are deleted. In both cases the values already written on orders, the addresses customers saved in the planner, *Number of deliveries* conditions in your rules and delivery notes stay. Remove the condition from your rules before uninstalling: Shopware marks a rule with a condition it no longer knows as invalid. Details: [Data and privacy: Uninstalling](docs/data-and-privacy.md#uninstalling).
+Without `--keep-user-data` (or the administration's option to keep the data), the settings of every sales channel and the two custom field sets (*Multi Delivery* and *Multi Delivery – orders placed together*) are deleted. In both cases the values already written on orders, the addresses customers saved in the planner, *Number of deliveries* conditions in your rules and delivery notes stay. Remove the condition from your rules before uninstalling: Shopware marks a rule with a condition it no longer knows as invalid. After keeping the data, installing again keeps the custom field sets and the settings made per sales channel, but Shopware resets the settings made for all sales channels to their defaults. Details: [Data and privacy: Uninstalling](docs/data-and-privacy.md#uninstalling).
 
 ## Configuration
 
@@ -197,7 +197,8 @@ All routes need a logged-in customer (guests included; otherwise `403`) and use 
 | `separateOrders` | separate orders: `enabled`, `mode` (the `countryMode` setting), `paymentAllowed`, `separateGroupIds` (groups that become separate orders), `totalPrice`, and `orders`, one entry per order the checkout will place (separate orders first, the main order last) with `main`, `groupId`, `addressId`, `countryId`, `lineItems` (quantity per cart item), `positionPrice`, `shippingCosts`, `netPrice`, `totalPrice`, `taxStatus`, `calculatedTaxes`, `blockingErrors`. Empty `orders` when the cart has no delivery abroad. |
 
 **Behavior**
-- Each delivery in the cart response carries `extensions.mnDeliveryGroup.groupId`.
+- When the cart is split (two or more deliveries), each delivery in the cart response carries `extensions.mnDeliveryGroup.groupId`; a cart with a single delivery has no `mnDeliveryGroup`.
+- Maps in the planner state that are empty (for example `plan.groups` or `plan.assignments`) arrive as empty JSON lists (`[]`), not as objects.
 - `move` with `quantity` 0 (or without `quantity`) moves the whole quantity. The Store API names the target `toGroupId`; the storefront planner's form names it `groupId`.
 - **Refused input is not an error:** every action answers `200` with the recalculated cart and leaves the plan as it was: an unknown rule, a group the planner doesn't show, a sixth added delivery, an unknown line item or move target, and `remove-group` with an id that isn't a delivery the customer added (such as `main`). Some inputs are adjusted instead of refused: an `addressId` or `shippingMethodId` that isn't a 32-character lowercase hex id is stored as null (the cart's shipping address or method), `toggle` without `enabled` turns the plan off, and move quantities are capped at what the delivery holds. The full list per action: [compatibility policy, Store API](docs/compatibility.md#store-api).
 - `DeliveryPlanChangedEvent` is dispatched after every action, also after a refused one.
@@ -448,7 +449,7 @@ In the plain-text version, end every text line with output (`{{ }}`), not a tag:
 
 ### Data
 
-- **Cart:** the `mnDeliveryPlan` extension (`DeliveryPlan`): `enabled`, `strategy`, settings per group, manual assignments, added groups, and adjustments per rule. Each cart delivery has the `mnDeliveryGroup` extension (`DeliveryGroupInfo`): `groupId`, `label`, `locked`, `warehouseId`, `warehouseName`.
+- **Cart:** the `mnDeliveryPlan` extension (`DeliveryPlan`): `enabled`, `strategy`, settings per group, manual assignments, added groups, and adjustments per rule. Each delivery of a split cart (two or more deliveries) has the `mnDeliveryGroup` extension (`DeliveryGroupInfo`): `groupId`, `label`, `locked`, `warehouseId`, `warehouseName`.
 - **Order:** `order_delivery.customFields.mn_multi_delivery` holds `group`, `label`, `warehouseId` and `warehouseName`. It is registered as the custom field set *Multi Delivery*.
 - **Order (separate orders):** `order.customFields.mn_multi_delivery_orders` holds `group` and `orders[]` (`id`, `orderNumber`, `country`, `countryIso`, `amountTotal`, `currencyIso`) on every order of the checkout. It is registered as the custom field set *Multi Delivery – orders placed together*.
 - **Settings:** `MnMultiDelivery.config.countryMode` (`sameCountry`, `separateOrders`, `allSeparate`) and `MnMultiDelivery.config.separateOrderPaymentHandlers`, besides the settings in [Configuration](#configuration).

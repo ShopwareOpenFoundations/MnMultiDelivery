@@ -9,7 +9,7 @@
                     "Multi Delivery"
                 ],
                 "summary": "Load the delivery planner",
-                "description": "Returns the delivery plan of the current cart and what the customer can do with it. Requires a logged-in customer or guest; without one the response is 403 (CHECKOUT__CUSTOMER_NOT_LOGGED_IN).",
+                "description": "Returns the delivery plan of the current cart and what the customer can do with it. Requires a logged-in customer or guest; without one the response is 403 (FRAMEWORK__ROUTING_CUSTOMER_NOT_LOGGED_IN).",
                 "operationId": "readMnMultiDelivery",
                 "responses": {
                     "200": {
@@ -36,7 +36,7 @@
                 "operationId": "mnMultiDeliveryToggle",
                 "responses": {
                     "200": {
-                        "description": "The recalculated cart. Each delivery carries extensions.mnDeliveryGroup.groupId.",
+                        "description": "The recalculated cart. When the cart is split (two or more deliveries), each delivery carries extensions.mnDeliveryGroup.groupId; a single delivery carries no mnDeliveryGroup.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -77,7 +77,7 @@
                 "operationId": "mnMultiDeliveryStrategy",
                 "responses": {
                     "200": {
-                        "description": "The recalculated cart. Each delivery carries extensions.mnDeliveryGroup.groupId.",
+                        "description": "The recalculated cart. When the cart is split (two or more deliveries), each delivery carries extensions.mnDeliveryGroup.groupId; a single delivery carries no mnDeliveryGroup.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -118,7 +118,7 @@
                 "operationId": "mnMultiDeliveryGroup",
                 "responses": {
                     "200": {
-                        "description": "The recalculated cart. Each delivery carries extensions.mnDeliveryGroup.groupId.",
+                        "description": "The recalculated cart. When the cart is split (two or more deliveries), each delivery carries extensions.mnDeliveryGroup.groupId; a single delivery carries no mnDeliveryGroup.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -173,7 +173,7 @@
                 "operationId": "mnMultiDeliveryAddGroup",
                 "responses": {
                     "200": {
-                        "description": "The recalculated cart. Each delivery carries extensions.mnDeliveryGroup.groupId.",
+                        "description": "The recalculated cart. When the cart is split (two or more deliveries), each delivery carries extensions.mnDeliveryGroup.groupId; a single delivery carries no mnDeliveryGroup.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -196,7 +196,7 @@
                 "operationId": "mnMultiDeliveryRemoveGroup",
                 "responses": {
                     "200": {
-                        "description": "The recalculated cart. Each delivery carries extensions.mnDeliveryGroup.groupId.",
+                        "description": "The recalculated cart. When the cart is split (two or more deliveries), each delivery carries extensions.mnDeliveryGroup.groupId; a single delivery carries no mnDeliveryGroup.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -237,7 +237,7 @@
                 "operationId": "mnMultiDeliveryMove",
                 "responses": {
                     "200": {
-                        "description": "The recalculated cart. Each delivery carries extensions.mnDeliveryGroup.groupId.",
+                        "description": "The recalculated cart. When the cart is split (two or more deliveries), each delivery carries extensions.mnDeliveryGroup.groupId; a single delivery carries no mnDeliveryGroup.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -291,7 +291,7 @@
                 "operationId": "mnMultiDeliveryReset",
                 "responses": {
                     "200": {
-                        "description": "The recalculated cart. Each delivery carries extensions.mnDeliveryGroup.groupId.",
+                        "description": "The recalculated cart. When the cart is split (two or more deliveries), each delivery carries extensions.mnDeliveryGroup.groupId; a single delivery carries no mnDeliveryGroup.",
                         "content": {
                             "application/json": {
                                 "schema": {

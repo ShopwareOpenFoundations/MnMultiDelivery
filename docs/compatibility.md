@@ -55,7 +55,7 @@ Namespace `Mn\MultiDelivery`. For services the container builds, the **construct
 
 The HTTP contract for headless checkouts: routes, route names, bodies, response fields, apiAliases, refusal outcomes and error keys, as described in `src/Resources/Schema/StoreApi` (part of Shopware's Store API reference, `/store-api/_info/openapi3.json`). The PHP class `DeliveryPlanRoute` behind it is internal.
 
-- **Routes** (scope `store-api`, login required, guests allowed; without a customer `403` `CHECKOUT__CUSTOMER_NOT_LOGGED_IN`):
+- **Routes** (scope `store-api`, login required, guests allowed; without a customer `403` `FRAMEWORK__ROUTING_CUSTOMER_NOT_LOGGED_IN`, Shopware's error):
 
   | Route name | Method and path | Body | Response |
   |---|---|---|---|
@@ -69,8 +69,8 @@ The HTTP contract for headless checkouts: routes, route names, bodies, response 
   | | `POST …/reset` | none | cart |
 
   Other actions don't match the route (`404`). The storefront planner's form for moving items names the target `groupId`; the Store API names it `toGroupId`. Both stay.
-- **Planner state** `mn_multi_delivery`: `plan` (`mn_delivery_plan`: `enabled`, `strategy`, `groups`, `assignments`, `manualGroups`, `adjustments`), `blockReason`, `strategies`, `strategy`, `manualMoves`, `adjustable`, `adjusted`, `manualGroups`, `moveTargets`, `groupNumbers`, `extraShippingCosts`, `shippingCountryId`, `addressIds`, `separateOrders` (`enabled`, `mode`, `paymentAllowed`, `separateGroupIds`, `totalPrice`, `orders[]` with `main`, `groupId`, `addressId`, `countryId`, `lineItems`, `positionPrice`, `shippingCosts`, `netPrice`, `totalPrice`, `taxStatus`, `calculatedTaxes[]` (`taxRate`, `tax`), `blockingErrors`). New fields may be added in minor versions; fields aren't removed or renamed within a major version.
-- **Cart responses:** every delivery carries `extensions.mnDeliveryGroup` (`mn_delivery_group`: `groupId`, `label`, `locked`, `warehouseId`, `warehouseName`); a delivery whose address can't be used puts `mn-multi-delivery-address-blocked` into the cart's `errors` (blocks the order), one whose shipping method is unavailable `mn-multi-delivery-shipping-method-changed` (warning).
+- **Planner state** `mn_multi_delivery`: `plan` (`mn_delivery_plan`: `enabled`, `strategy`, `groups`, `assignments`, `manualGroups`, `adjustments`), `blockReason`, `strategies`, `strategy`, `manualMoves`, `adjustable`, `adjusted`, `manualGroups`, `moveTargets`, `groupNumbers`, `extraShippingCosts`, `shippingCountryId`, `addressIds`, `separateOrders` (`enabled`, `mode`, `paymentAllowed`, `separateGroupIds`, `totalPrice`, `orders[]` with `main`, `groupId`, `addressId`, `countryId`, `lineItems`, `positionPrice`, `shippingCosts`, `netPrice`, `totalPrice`, `taxStatus`, `calculatedTaxes[]` (`taxRate`, `tax`), `blockingErrors`). New fields may be added in minor versions; fields aren't removed or renamed within a major version. Empty maps are serialised as JSON lists (`[]`), not objects: `plan.groups`, `plan.assignments` and `plan.assignments.<line item id>`, `plan.adjustments` and its nested maps (`<rule>`, `<rule>.<line item id>`), `groupNumbers` and `separateOrders.orders[].lineItems` (clients treat `[]` as an empty map).
+- **Cart responses:** in a split cart (two or more deliveries) every delivery carries `extensions.mnDeliveryGroup` (`mn_delivery_group`: `groupId`, `label`, `locked`, `warehouseId`, `warehouseName`); a delivery whose address can't be used puts `mn-multi-delivery-address-blocked` into the cart's `errors` (blocks the order), one whose shipping method is unavailable `mn-multi-delivery-shipping-method-changed` (warning).
 - **Refused input is not an error:** every action answers `200` with the recalculated cart and an unchanged plan, and `DeliveryPlanChangedEvent` is still dispatched. While Multi Delivery is switched off for the sales channel, every action returns the unchanged cart. Per action:
   - `toggle`: a missing `enabled` counts as `false`.
   - `strategy`: a rule not in `strategies` leaves the active rule unchanged.
@@ -83,7 +83,7 @@ The HTTP contract for headless checkouts: routes, route names, bodies, response 
 
 ### Data
 
-- Cart extensions `mnDeliveryPlan` (`DeliveryPlan`) and `mnDeliveryGroup` (`DeliveryGroupInfo`, on each cart delivery)
+- Cart extensions `mnDeliveryPlan` (`DeliveryPlan`) and `mnDeliveryGroup` (`DeliveryGroupInfo`, on each delivery of a split cart)
 - `order_delivery.customFields.mn_multi_delivery` (`group`, `label`, `warehouseId`, `warehouseName`)
 - `order.customFields.mn_multi_delivery_orders` (`group`, `orders[]` with `id`, `orderNumber`, `country`, `countryIso`, `amountTotal`, `currencyIso`)
 - the Rule Builder condition `mnMultiDeliveryCount`
@@ -145,4 +145,5 @@ Known dependencies on Shopware internals:
 |---|---|---|
 | Administration | `sw-order-detail`: `orderDetailTabs`, block `sw_order_detail_content_tabs_extension` (since 6.7.14) | the Deliveries tab is missing; caught by the override check |
 | Delivery note per delivery | `DocumentOrderCriteriaEvent`, `DeliveryNoteOrdersEvent` | Shopware plans to replace them in 6.9 |
-| Separate orders | the context persister's option keys (`sw-shipping-address`, rule ids) | a separate order could keep the main address; not covered by tests yet |
+| Separate orders | the context persister's option keys (`sw-shipping-address`, rule ids) | a separate order could keep the main address; covered by `SeparateOrderPlacementTest` (a separate order ships to its own address with its country's tax); persisted shipping-address keys aren't exercised |
+| Separate orders | the context persister keeps one stored context per customer and sales channel, and `save()` with a customer id moves it to the saving token; `CartOrderEventSubscriber` saves each placed order's context | if Shopware stops moving the row, putting the customer's context back is a no-op; covered by `SeparateOrderPlacementTest` (the customer stays logged in) |
