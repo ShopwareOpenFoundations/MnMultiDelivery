@@ -12,6 +12,7 @@ Written during the flow. Read by /retro and /evolve.
 | Task | Review rounds | Escalated | Plan deviation | Owned-file violation |
 |---|---|---|---|---|
 | T1 | 0 (no reviewer by plan; orchestrator read the diff) | no | no (identity set by the orchestrator before the plan commit) | no |
+| T2 | 0 (no reviewer by plan; orchestrator read the diff) | no | minor: architecture's reason for memoized config was wrong (Shopware's Kernel::handle never resets services); 403 code is FRAMEWORK__ROUTING_CUSTOMER_NOT_LOGGED_IN | no |
 
 ## Outcome
 - Acceptance criteria met first time:

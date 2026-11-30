@@ -5,3 +5,6 @@ Raw log written during /build. Reviewed by /retro. Not read by other features.
 |---|---|---|---|
 | 2026-11-30 | T1 | implementer [LEARNING] | `git archive HEAD` reads `.gitattributes` from the commit; check uncommitted export rules with `--worktree-attributes` and repeat plainly after the commit. |
 | 2026-11-30 | T1 | implementer surprise | `.drafts/` copies keep the old repository URL (by design, never edited); T9's consistency check must exclude them. |
+| 2026-11-30 | T2 | implementer [LEARNING] | Shopware's Kernel::handle() never runs services_resetter: memoized config overrides survive kernel requests in integration tests; any system-config write for the channel clears them. |
+| 2026-11-30 | T2 | implementer [LEARNING] | CartCalculator::calculate() persists the cart when rules changed it; CartService::deleteCart() saves a new guest context; one context row per (sales channel, customer). Integration tests must clean cart/context rows via the persister. |
+| 2026-11-30 | T2 | implementer surprise | Architecture assumed a 403 code `CHECKOUT__CUSTOMER_NOT_LOGGED_IN`; real code is `FRAMEWORK__ROUTING_CUSTOMER_NOT_LOGGED_IN`. tier-app has the plugin disabled globally; tests must enable it. CLAUDE.md test counts outdated. |
