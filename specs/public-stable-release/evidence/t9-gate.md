@@ -2,7 +2,7 @@
 
 Date: 2026-11-30. Repository at `f40df8c` (T1–T8, T6b committed). Shops: tier-app (dockware Shopware 6.7.16.0, PHP 8.2; shop lock held for every run, released afterwards) and throwaway `dockware/shopware:6.7.16.0` containers (no published ports, one at a time, removed afterwards). Static legs in a throwaway `php:8.2-cli` container (Composer 2 copied from `composer:2`, extensions `intl gd zip pdo_mysql bcmath`, removed afterwards).
 
-**Status: stopped** at the stored-cart check (see *Stored cart after the plugin is removed*): the orchestrator's instruction for a broken stored cart is to stop and report (possible bug, owner decision). Not run yet: SwagCommercial check, actionlint, `check-terms.py files`/`inventory`, consistency checklist, docs/system and CLAUDE.md corrections, `verification.md`.
+**Status:** the run stopped at the stored-cart check (see *Stored cart after the plugin is removed*; the orchestrator's instruction for a broken stored cart was to stop and report) and continued on the orchestrator's go-ahead; the stored-cart issue stays open with the owner. Everything else is in the sections after it.
 
 ## tier-app (6.7.16.0, working tree of `f40df8c` synced with tar, example plugin installed as in CI)
 
@@ -67,7 +67,7 @@ Data before: 2 config rows per channel and 11 for all channels, both custom fiel
 
 After `composer remove` and `theme:compile`, the storefront no longer references the plugin's script (the theme no longer contains it).
 
-Differences to `docs/data-and-privacy.md` (not yet corrected, see *Status*): (1) the plugin's files in `public/bundles/mnmultidelivery` are **not** removed by uninstalling or by `composer remove` (page: "removed"); (2) reinstalling after keeping user data does **not** continue with every setting: Shopware writes the plugin's defaults for all sales channels on install, only per-channel values survive (page: "Installing … again continues with them"). Everything else on the page matched.
+Differences to `docs/data-and-privacy.md` (corrected in `f62de98`): (1) the plugin's files in `public/bundles/mnmultidelivery` are **not** removed by uninstalling or by `composer remove` (page: "removed"); (2) reinstalling after keeping user data does **not** continue with every setting: Shopware writes the plugin's defaults for all sales channels on install, only per-channel values survive (page: "Installing … again continues with them"). Everything else on the page matched.
 
 ## Stored cart after the plugin is removed: **breaks the Store API**
 
@@ -111,3 +111,49 @@ Throwaway `dockware/shopware:6.7.16.0` (no published ports, removed afterwards).
 | Break: `SplitGuard`'s quote check disabled (container copy, restored) | the quote test fails, the others pass |
 
 README *Known limitations* names the checked versions (Shopware 6.7.16.0, SwagCommercial 7.16.0).
+
+### Final run on the final content (tier-app, shop lock held, example plugin installed as in CI and removed again)
+
+After the DataPageTest fix, the schema descriptions and the data page changed (both read by tests): unit 131 tests, 8 skipped (parity, allowed; skip check `--min-tests 131` exit 0); `check-builds.php` exit 0; admin override check 0 problems; seed; integration APP_ENV dev and test 21 tests, 2919 assertions, no skips (skip check `--min-tests 21` exit 0 both); `--order-by=random` OK. Rows `cart` / `sales_channel_api_context` / `order`: 833 / 12 / 12 before and after.
+
+### Term scanner (`python3 -I tests/release/check-terms.py`, categories and locations only)
+
+`files` after the docs/system commit: exit 1, 442 files, hits only in `knowledge/decisions/ADR-0006…`, `ADR-0007…` and `ADR-0008…` (category shop-name, which the ssh-alias category shares; HEAD and working tree). These are pre-rewrite lines from `f518859` (ADR-0007 re-touched by T7's `e46cf9f`); T10's rewrite removes them. No hit in docs/system any more (T9 rewrote those sentences generically and removed the absolute local path), none in this feature's files, no new file.
+
+`inventory` (informational, for T10):
+
+```
+SUMMARY	files	files scanned 442	hits 16	compressed (not scanned, flagged) 0
+SUMMARY	files	shop-name	hits 8	locations 6
+SUMMARY	files	ssh-alias	hits 8	locations 6
+SUMMARY	history	commits scanned 42	hits 1957	compressed (not scanned, flagged) 0
+SUMMARY	history	commit-domain	hits 14	commits 7
+SUMMARY	history	commit-host	hits 14	commits 7
+SUMMARY	history	shop-name	hits 964	commits 9
+SUMMARY	history	ssh-alias	hits 964	commits 9
+SUMMARY	history	workspace-dir	hits 1	commits 1
+SUMMARY	objects	objects scanned 1305	hits 1943	compressed (not scanned, flagged) 0
+SUMMARY	objects	commit-domain	hits 36	locations 11
+SUMMARY	objects	commit-host	hits 42	locations 12
+SUMMARY	objects	shop-name	hits 932	locations 223
+SUMMARY	objects	ssh-alias	hits 932	locations 223
+SUMMARY	objects	workspace-dir	hits 1	locations 1
+SUMMARY	inventory	total hits 3916 (informational; files/history/objects fail on any hit)
+```
+
+Against T3's inventory: history shop-name 9 commits instead of 8; the additional one is on `main`, `e46cf9f` (T7), a changed line of ADR-0007 (known file, same category). On `main` only `f518859` and `e46cf9f` add such lines; the rest is the local-only side branch. Identities: still the 7 known commits with the machine address (commit-host/commit-domain), none of this feature's commits (`idents`: 14 wrong identities = 7 commits × author and committer, as before; all 24 commits since the planning commit `eba66e8` use `m.naczenski@shopware.com`).
+
+### Consistency
+
+| Check | Result |
+|---|---|
+| `mn/multi-delivery` outside `specs/`, `knowledge/` | only the README switch step, the CHANGELOG 2.0.0 intro and upgrade note, the history note in `docs/system/overview.md` and RELEASING.md's Packagist step (all name it as the old package) |
+| Version | `composer.json` `2.0.0`, CHANGELOG top `## 2.0.0`; example `mnaczenski/multi-delivery-example` requires `mnaczenski/multi-delivery ^2.0` |
+| Repository URLs | only `github.com/ShopwareCommunityProjects/MnMultiDelivery` (and Shopware's) |
+| Tag naming | workflow trigger `[0-9]+.[0-9]+.[0-9]+`, tag check; RELEASING.md `1.0.0` style; `v*` only as the old tags to delete |
+| Supported range and CI wording | README (Requirements, Limitations, Support), compatibility.md, CHANGELOG 2.0.0, CONTRIBUTING, `tests.yml`: "Shopware 6.7.14 and newer 6.7 releases; CI on 6.7.14.0 and the newest released 6.7, resolved on every run; trunk as an early warning" |
+| 12-month period | README, compatibility.md (promise and Versions), CHANGELOG, SECURITY.md; best effort, API promise unchanged |
+| R7 limitations | README *Known limitations*: storefront controller, planner JS, admin Deliveries tab, warehouse rule untested; SwagCommercial by hand with the checked versions; supported versions only |
+| R11 topics | README: Composer install, activation per sales channel, update, switch from a copied install, uninstall (with/without data), configuration, supported range, support promise, versioning, 12-month period, known limitations |
+| R13 | SECURITY.md: private channel (Shopware's form), what to include, what may happen next, supported versions. CONTRIBUTING.md: setup, tests, test-shop rules (one run at a time, tests clean up, compiled container, admin build flag), builds, conventions, submitting |
+| `api-review.md` | every one of the 24 classes with the public docblock named; every compatibility.md section reviewed (part A) |
