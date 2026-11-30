@@ -1,0 +1,19 @@
+# Run metrics: FEAT-0001
+Written during the flow. Read by /retro and /evolve.
+
+## Gate edits (how much the human changed agent drafts)
+| Artifact | Lines changed | Sections changed | Main reason |
+|---|---|---|---|
+| prd.md | 1 (status only) | front matter | approved unchanged |
+| architecture.md | 9 added, 5 removed | Open questions (owner answers), repository move note, status | owner accepted all 12 proposals (Q3: package token provided); repository moved to ShopwareCommunityProjects before the build |
+| tasks.md | 1 | T1 done-when (repository URL) | repository move |
+
+## Build
+| Task | Review rounds | Escalated | Plan deviation | Owned-file violation |
+|---|---|---|---|---|
+
+## Outcome
+- Acceptance criteria met first time:
+- Acceptance criteria needing rework:
+- Total escalations to user:
+- agent-stack plugin version: 1.0.0
