@@ -1,7 +1,7 @@
 # Module: storefront-store-api ("Storefront & Store API")
 _Path: src/Controller, src/Route, src/Subscriber, src/Resources/views, src/Resources/app/storefront/src, src/Resources/Schema/StoreApi, src/Resources/snippet, src/Resources/config/routes.php, src/Service/MailBlock.php_
 
-All paths are relative to `<workspace>/MnMultiDelivery`. Markers: [verified] = seen in code/tests, [inferred] = interpretation. Vendor (Shopware core) is not available locally, so statements about core behaviour are [inferred].
+All paths are relative to the plugin root. Markers: [verified] = seen in code/tests, [inferred] = interpretation. Vendor (Shopware core) is not available locally, so statements about core behaviour are [inferred].
 
 ## Responsibility
 The module is the customer-facing and integration surface of the plugin. It renders the "delivery planner" on the confirm page (form endpoints plus a small JS enhancement), shows hints and delivery lists on cart, finish, account, B2B approval pages and in the order confirmation mail, and exposes the same planner operations as a Store API for headless clients. It holds no planning logic itself: every change is delegated to `Mn\MultiDelivery\Service\DeliveryPlanService` (cart module) [verified: `src/Controller/DeliveryPlanController.php`, `src/Route/DeliveryPlanRoute.php` only call `$this->planService->...`].
@@ -16,7 +16,7 @@ Storefront controller `src/Controller/DeliveryPlanController.php` (class-level d
 | `...group` | `/group` | `setGroup(groupId, addressId?, shippingMethodId?)` (l.56) |
 | `...address` | `/address` | creates an address via core `UpsertAddressRoute`, then `setGroupAddress` (l.72) |
 | `...add-group` | `/add-group` | `addGroup` (l.100) |
-| `...remove-group` | `/remove-group` | `removeGroup(groupId)` (l.106) |
+| `...remove-group` | `/remove-group` | `removeGroup(groupId)`: only ids in `manualGroups` (2.0.0) |
 | `...assign` | `/assign` | `move(lineItemId, fromGroupId, groupId, quantity)` (l.112) |
 | `...reset` | `/reset` | `reset` (l.124) |
 
@@ -24,7 +24,7 @@ Response logic (`respond()`, l.142-158) [verified]: non-XHR requests get a redir
 
 Store API `src/Route/DeliveryPlanRoute.php` (abstract: `AbstractDeliveryPlanRoute.php`, response: `DeliveryPlanRouteResponse.php`; scope `store-api`, `_loginRequired` with `_loginRequiredAllowGuest`, l.24) [verified]:
 - `GET /store-api/checkout/multi-delivery` (`store-api.mn.multi-delivery`) returns the plan, `shippingCountryId`, `addressIds` (customer addresses allowed by the address policies); `cart` and `country` of separate orders are stripped (l.46-58).
-- `POST /store-api/checkout/multi-delivery/{action}` (`store-api.mn.multi-delivery.change`), action in `toggle|strategy|group|add-group|remove-group|move|reset`; returns `CartResponse`. Move target parameter is `toGroupId` here but `groupId` in the storefront `/assign` [verified l.75-81 vs controller l.112-122].
+- `POST /store-api/checkout/multi-delivery/{action}` (`store-api.mn.multi-delivery.change`), action in `toggle|strategy|group|add-group|remove-group|move|reset`; returns `CartResponse`. A refused input is not an error: `200` with the recalculated cart and an unchanged plan, per action in docs/compatibility.md (decided in the 2.0.0 API review, kept as a silent no-op); `remove-group` only removes ids in `manualGroups` (`main` and an automatic rule's groups are refused since 2.0.0, P1). Without a customer Shopware answers `403` `FRAMEWORK__ROUTING_CUSTOMER_NOT_LOGGED_IN`; an unknown action `404`. Deliveries carry `extensions.mnDeliveryGroup` only in a split cart (two or more deliveries); empty maps of the state serialise as `[]`. Move target parameter is `toGroupId` here but `groupId` in the storefront `/assign` [verified l.75-81 vs controller l.112-122].
 - Extension point: `getDecorated()` throws `DecorationPatternException`, i.e. the class is the innermost implementation; decorate via the abstract class/alias `AbstractDeliveryPlanRoute` (`src/Resources/config/services.php` l.189-192) [verified].
 - OpenAPI: `src/Resources/Schema/StoreApi/paths/multi-delivery.json` (306 lines) and `components/schemas/MnMultiDelivery.json` [verified]. Path list matches the route actions (including `/move`) [verified via grep].
 
@@ -74,9 +74,9 @@ This module has no own tables, entities or migrations [inferred from absence in 
 
 ## Tests
 - Unit: `tests/Unit/Subscriber/{CartHashSubscriberTest,CartPageSubscriberTest,ConfirmPageSubscriberTest}.php`, `tests/Unit/Service/MailBlockTest.php` [verified]. Integration: `tests/Integration/{OrderConversionTest,SplitCartTest}.php` (installed shop; conversion subscriber covered here) [verified].
-- No test files reference `DeliveryPlanController` or `DeliveryPlanRoute` [verified via grep]. No tests for `OrderMailSubscriber`, `DeliveryNoteSubscriber`, `OrderPlacedCriteriaSubscriber`, `SeparateOrdersFinishPageSubscriber` in the unit dir listing (could exist elsewhere under `tests/Unit/SeparateOrder`, not checked) [verified listing]. No JS tests found [verified: no JS test dir].
-- Run: `composer test` after `composer install` in the plugin per `CHANGELOG.md` 1.2.1; not executed here (no PHP) [verified from changelog].
-- Coverage impression: PHP subscribers/mail block partly covered, HTTP layer and JS and Twig untested [inferred].
+- `tests/Integration/StoreApi/DeliveryPlanRouteTest.php` (2.0.0): real Store API requests for the state (checked against the schema) and every action, each with refused inputs [verified]. No test references `DeliveryPlanController` (README *Known limitations*) [verified via grep]. No tests for `OrderMailSubscriber`, `DeliveryNoteSubscriber`, `OrderPlacedCriteriaSubscriber`, `SeparateOrdersFinishPageSubscriber` in the unit dir listing (could exist elsewhere under `tests/Unit/SeparateOrder`, not checked) [verified listing]. No JS tests found [verified: no JS test dir].
+- Run (2026-11-30): unit and integration suites in dockware 6.7.16.0 shops, APP_ENV dev and test [verified].
+- Coverage impression: Store API covered; PHP subscribers/mail block partly covered; storefront controller, JS and Twig untested [inferred].
 
 ## Hotspots
 Git history is short (10 commits, `git log` in plugin dir). Most touched in these paths [verified, git log --name-only]: `src/Resources/views/storefront/component/mn-multi-delivery/planner.html.twig` (4), both snippet files (4 each), `Schema/StoreApi/components/schemas/MnMultiDelivery.json` (4), `scss/base.scss` (3), then `DeliveryNoteSubscriber`, `ConfirmPageSubscriber`, `CartHashSubscriber`, `DeliveryPlanRoute` (2 each). Recent: 1.3.0 (new addresses in planner, saving, cart hint, commit `0f5de34`) and 1.2.2 (security review, `73d957e`) [verified]. Newest area: new-address form in `DeliveryPlanController::newAddress` and `planner.html.twig` l.140-175.
@@ -92,7 +92,7 @@ Git history is short (10 commits, `git log` in plugin dir). Most touched in thes
 8. `OrderConversionSubscriber` matches deliveries by signature; deliveries with identical signatures are consumed FIFO; unmatched ones silently get no custom field (`continue 2` also skips when a price is missing) [verified l.60-76].
 9. `OrderMailSubscriber`: does 2 raw SQL queries per mail; caches template type per instance; on missing marker/anchor the block is appended/injected at end; custom mail templates changing the anchor line lose placement [verified]. HTML mail template echoes address names and labels unescaped by the template itself; escaping depends on the mail renderer autoescape [inferred, unverified].
 10. Mail text in `OrderMailSubscriber::TEXTS` has English fallbacks only; the plain/HTML templates hard-code date format `d.m.Y` (`order-deliveries.html.twig`) regardless of locale [verified].
-11. Built JS in `dist/` is committed; source and dist can drift; no build or JS tests locally [verified exist; drift [inferred]].
+11. Built JS in `dist/` is committed; CI fails when its sources change without a recorded rebuild (`tests/ci/check-builds.php`, ADR-0015); no JS tests [verified].
 12. The storefront `/assign` and Store API `/move` naming and parameter (`groupId` vs `toGroupId`) differ [verified]. The `XmlHttpRequest: true` default on the controller allows XHR; non-XHR still works because the controller handles both [inferred; vendor not available].
 13. Admin bundle `src/Resources/public/administration/assets/mn-multi-delivery-gLkdwNJs.js` is a prebuilt bundle (belongs to the administration module) [verified].
 
@@ -101,5 +101,5 @@ Git history is short (10 commits, `git log` in plugin dir). Most touched in thes
 - Is the absence of CSRF tokens in planner forms intentional (relying on SameSite) and was it part of the 1.2.2 review? (plugin author)
 - Is the planner endpoints' lack of rate limiting on address creation acceptable for the target shops? (plugin author / product owner)
 - Why does the delivery note use a custom config key instead of a dedicated API, and is a storefront or API way to download per-delivery notes planned? (plugin author)
-- Are the committed `dist` files built by CI or by hand? (plugin author; the tests/CI agent may know)
+- ~~Are the committed `dist` files built by CI or by hand?~~ By hand in a shop, recorded with `check-builds.php --write`; CI checks the hash (ADR-0015).
 - Should the mail date format follow the mail's locale? (product owner)
