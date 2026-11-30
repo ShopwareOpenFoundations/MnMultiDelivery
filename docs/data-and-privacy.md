@@ -4,7 +4,7 @@ Everything Multi Delivery stores or changes in a shop: cart data, configuration,
 
 Short version:
 - **No tables of its own**, no cookies, no `localStorage` or `sessionStorage`, no third-party services; no data leaves the shop.
-- What the customer plans is kept **in the cart** (Shopware's cart storage) until the order is placed or the cart expires.
+- What the customer plans is kept **in the cart** (Shopware's cart storage) until the order is placed, the cart expires or the plugin is uninstalled.
 - On orders it stores **which delivery group** each delivery belongs to and, with separate orders, **which orders were placed together**. Both are custom fields of Shopware's order data.
 - **Addresses** a customer enters in the planner are added to the customer's own **address book**, as Shopware's address form does.
 
@@ -16,7 +16,7 @@ Stored as cart extensions, so they are part of the cart Shopware stores for the 
 
 | Extension | Purpose | Personal data | Retention | Consent |
 |---|---|---|---|---|
-| `mnDeliveryPlan` | The customer's delivery plan: on or off, the chosen rule, per delivery the chosen address id and shipping method id, which items (and how many) are in which delivery, the deliveries the customer added, and the customer's adjustments per rule. | References only: ids of the customer's own addresses, no address data. | As long as Shopware keeps the cart: deleted when the order is placed; otherwise removed by Shopware's cart cleanup (`shopware.cart.expire_days`, 120 days after the last change by default). | Not asked: written when the customer uses the planner, or by the merchant's *Split automatically* setting. |
+| `mnDeliveryPlan` | The customer's delivery plan: on or off, the chosen rule, per delivery the chosen address id and shipping method id, which items (and how many) are in which delivery, the deliveries the customer added, and the customer's adjustments per rule. | References only: ids of the customer's own addresses, no address data. | As long as Shopware keeps the cart: deleted when the order is placed; otherwise removed by Shopware's cart cleanup (`shopware.cart.expire_days`, 120 days after the last change by default). Uninstalling removes it, and the other two extensions, from stored carts (see [Uninstalling](#uninstalling)). | Not asked: written when the customer uses the planner, or by the merchant's *Split automatically* setting. |
 | `mnDeliveryGroup` | On each delivery of a split cart (two or more deliveries): its group id, label, whether it is fixed, and the warehouse id and name it ships from. Becomes the order delivery's custom field (see [Order data](#order-data)). | No | As the cart. | Not needed (calculation result). |
 | `mnSingleDelivery` | The shipping costs Shopware would charge for one delivery, to show what *Ship everything together* saves. | No | As the cart. | Not needed (calculation result). |
 
@@ -90,10 +90,18 @@ Uninstalling first deactivates the plugin. Deactivating alone deletes nothing: t
 
 **Keeping user data** (`bin/console plugin:uninstall MnMultiDelivery --keep-user-data`, or the corresponding option in the administration): the custom field sets and the configuration stay. Installing the plugin again keeps the custom field sets and the settings made per sales channel, but Shopware writes the plugin's default values for all sales channels when it installs a plugin, so settings made for all sales channels are back at their defaults: check them after installing again.
 
+**In both cases uninstalling cleans the stored carts.** While its code is still there, the plugin removes its cart extensions (`mnDeliveryPlan` and `mnSingleDelivery` on the cart, `mnDeliveryGroup` on its deliveries) from every cart Shopware stores in the `cart` table, compressed or not, for every sales channel. Everything else in a cart stays: its items and the cart's age (Shopware's cart expiry is unchanged). The planned split is gone; a customer who comes back finds the same items, shipped in one delivery. Carts are cleaned in batches; a cart that can't be read is skipped, and skipped carts and the number of cleaned carts are written to PHP's error log. A skipped cart still holds the plan and fails as described in the next sentence once the code is removed: install and uninstall the plugin again before removing the code (the cleanup can run any number of times). Without this, a cart holding a plan would make the Store API's cart responses for that customer fail (500) once the plugin's code is removed, until the cart is ordered, deleted or expires.
+
+Limits:
+- **Uninstall before removing the code.** If the code is deleted while the plugin is still installed (deleting `custom/plugins/MnMultiDelivery`, or `composer remove` first), nothing can clean the carts and the 500 above occurs. Put the code back (the carts work again), uninstall, then remove it.
+- **Carts stored in Redis** (`shopware.cart.storage.type: redis`) aren't cleaned: once the code is removed, a Redis cart holding a plan fails as above until it expires (Shopware's cart lifetime). The uninstall logs a notice when carts are stored in Redis.
+- **Many stored carts:** uninstall with `bin/console plugin:uninstall MnMultiDelivery`; an uninstall from the administration runs in a web request and may be cut off by the web server's timeout.
+- **Carts saved during the uninstall:** a cart that a request running at the same time loaded before it was cleaned and saves afterwards may keep the plan.
+- **Deactivating** leaves the plans in the carts, so they apply again when the plugin is activated again. The code stays on disk and Shopware keeps loading the plugin's classes, so the carts keep working.
+
 **In both cases these stay** and can be removed by hand if you want:
 - **The values on orders:** `order_delivery.customFields.mn_multi_delivery` and `order.customFields.mn_multi_delivery_orders` stay in the orders (without the field sets they are no longer listed under *Settings › Custom fields*, but the data is still there). Orders, their deliveries, addresses and separate orders are ordinary Shopware data and unchanged.
 - **Addresses** customers saved in the planner stay in their address books.
 - **Rule conditions** `mnMultiDeliveryCount` in your rules. Shopware marks a rule whose condition type it no longer knows as invalid, so such a rule no longer matches: remove the condition from your rules (shipping and payment methods, promotions, flows) before uninstalling.
 - **Delivery notes** created per delivery keep their `mnOrderDeliveryId` in the document config.
-- **Stored carts** keep the cart extensions until they are ordered or expire.
 - **Built files:** the administration build stays in `public/bundles/mnmultidelivery` (also after `composer remove`; delete the directory by hand if you want); the storefront script stays in the compiled theme until the next `theme:compile`. After `composer remove mnaczenski/multi-delivery` run `bin/console theme:compile` and `bin/console cache:clear`.

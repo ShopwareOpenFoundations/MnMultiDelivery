@@ -7,10 +7,10 @@ Verified on 2026-11-30 in dockware Shopware 6.7.16.0 shops (PHP 8.2) and throwaw
 
 | What | Command | Result on 2026-11-30 |
 |---|---|---|
-| Unit tests | `SHOPWARE_DIR=<shop root> <shop root>/vendor/bin/phpunit --testsuite unit` (or `composer test` after `composer install`, as CI does); must pass with `zend.assertions=1` | 131 tests, 8 skipped (Commercial warehouse parity) |
+| Unit tests | `SHOPWARE_DIR=<shop root> <shop root>/vendor/bin/phpunit --testsuite unit` (or `composer test` after `composer install`, as CI does); must pass with `zend.assertions=1` | 141 tests, 8 skipped (Commercial warehouse parity) |
 | PHPStan (level 8) | `composer phpstan` (CI: lowest deps = Shopware 6.7.14.0 with PHPStan 2.1.0, and highest) | no errors on both |
 | Integration tests | plugin installed and active in a **test** shop; `php tests/ci/seed.php <shop root> > env` (idempotent; prints `MN_MULTI_DELIVERY_SALES_CHANNEL_ID`, `_CUSTOMER_ID`, `_PRODUCT_ID`, `_ABROAD_ADDRESS_ID`, `_PAYMENT_METHOD_ID`); export them; from `custom/plugins/MnMultiDelivery`: `../../../vendor/bin/phpunit --testsuite integration` (APP_ENV dev or test). Tests write settings and orders and clean up; one run at a time per database | 21 tests, no skips |
-| Skip check | `php tests/ci/check-skips.php <junit.xml> --min-tests <n> [--allow <pattern>]` (CI: unit 131 with the parity test allowed, integration 21 with nothing allowed) | exit 0 |
+| Skip check | `php tests/ci/check-skips.php <junit.xml> --min-tests <n> [--allow <pattern>]` (CI: unit 141 with the parity test allowed, integration 21 with nothing allowed) | exit 0 |
 | Admin override check | `php tests/ci/check-admin-overrides.php <shop>/vendor/shopware/administration/Resources/app/administration/src` | 1 component checked, 0 problems |
 | Build check | `php tests/ci/check-builds.php` (after a rebuild: `--write`, needs a git work tree) | builds recorded, outputs present |
 | Release tools | `python3 -I tests/release/check-terms.py files\|history\|objects\|idents --expect m.naczenski@shopware.com\|inventory`, `python3 -I tests/release/verify-rewrite.py`; see RELEASING.md | – |

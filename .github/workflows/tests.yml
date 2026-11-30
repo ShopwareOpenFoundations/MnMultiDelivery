@@ -18,7 +18,7 @@ permissions:
 # Third-party actions are pinned to a commit (release tag in the comment), never to a branch.
 # Still floating: setup-extension's nested calls (shopware/setup-shopware@main,
 # shopware/github-actions/shopware-version@main) are pinned by shopware/github-actions itself, not here.
-# The skip check's --min-tests floors equal the suite counts of 2.0.0 (131 unit tests; 21 integration
+# The skip check's --min-tests floors equal the suite counts of 2.0.0 (141 unit tests; 21 integration
 # tests incl. the Store API and separate-order tests); raise them when the suites grow.
 
 jobs:
@@ -86,7 +86,7 @@ jobs:
             # Allowed: the SwagCommercial parity check (Commercial isn't installed in CI; run by hand
             # before a release, ADR-0008). Anything else skipped fails the job.
             - name: No unexpected skips
-              run: php tests/ci/check-skips.php "$RUNNER_TEMP/junit-unit.xml" --min-tests 131 --allow 'Mn\MultiDelivery\Tests\Unit\Strategy\WarehouseStrategyParityTest::*'
+              run: php tests/ci/check-skips.php "$RUNNER_TEMP/junit-unit.xml" --min-tests 141 --allow 'Mn\MultiDelivery\Tests\Unit\Strategy\WarehouseStrategyParityTest::*'
 
     # Committed builds (a Composer install needs no Node): sources must not change without a recorded
     # rebuild (tests/ci/check-builds.php).
