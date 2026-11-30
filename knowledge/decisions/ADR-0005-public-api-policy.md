@@ -21,3 +21,6 @@ Changes to public classes, events, custom fields, Twig block names, snippet keys
 
 ## Confirmed (2026-11-17)
 The policy is best effort, not a guarantee, because the plugin is a reference / showcase (ADR-0011).
+
+## Binding from 2.0.0 (2026-11-30)
+The best-effort note above is replaced by [ADR-0014](ADR-0014-binding-semver-promise.md): from 2.0.0 the policy is a binding promise. The marker convention stays; after the API review (specs/public-stable-release/api-review.md) 24 files carry it, including `DeliveryPlanService` and `DeliveryAddressPolicies`, while `SeparateOrderSplit` and `SeparateOrderPart` became `@internal`.

@@ -82,4 +82,75 @@ class ExamplePluginTest extends TestCase
             $event->getConvertedCart()['deliveries'],
         ));
     }
+
+    /**
+     * The example may only use what the compatibility policy promises: every class of this plugin it
+     * imports carries the public docblock and is listed in docs/compatibility.md, and so is every tag.
+     *
+     * Imports are read with plain, aliased (`as`) and group (`{…}`) syntax; any other reference to this
+     * plugin's namespace (fully qualified names in code, class names in strings) fails the test, so it
+     * has to become an import first. Limits: only the example's PHP files are read (not Twig, snippets or
+     * JS), only tags set with `->tag('mn.multi_delivery.…')` are found, and a class is "listed" when its
+     * name relative to `Mn\MultiDelivery\` appears in backticks somewhere in compatibility.md.
+     */
+    public function testTheExampleUsesOnlyPublicApi(): void
+    {
+        $root = \dirname(__DIR__, 3);
+        $policy = (string) file_get_contents($root . '/docs/compatibility.md');
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/examples/MnMultiDeliveryExample/src', \FilesystemIterator::SKIP_DOTS));
+
+        $classes = [];
+        $tags = [];
+        foreach ($files as $file) {
+            if (!$file instanceof \SplFileInfo || $file->getExtension() !== 'php') {
+                continue;
+            }
+            $code = (string) file_get_contents($file->getPathname());
+            preg_match_all('/^use\s+(Mn\\\\MultiDelivery\\\\[^;]+);/m', $code, $uses);
+            foreach ($uses[1] as $use) {
+                $classes = [...$classes, ...self::importedClasses($use)];
+            }
+            $rest = (string) preg_replace('/^use\s+Mn\\\\MultiDelivery\\\\[^;]+;/m', '', $code);
+            static::assertDoesNotMatchRegularExpression('/Mn\\\\+MultiDelivery\\\\+/', $rest, $file->getPathname() . ' refers to this plugin outside an import; import the class so this test can check it.');
+            preg_match_all('/->tag\(\'(mn\.multi_delivery\.[a-z_]+)\'/', $code, $tagged);
+            $tags = [...$tags, ...$tagged[1]];
+        }
+
+        static::assertNotEmpty($classes, 'The example imports no class of this plugin; the pattern is broken.');
+        static::assertNotEmpty($tags, 'The example uses no service tag of this plugin; the pattern is broken.');
+        foreach (array_unique($classes) as $class) {
+            if (!class_exists($class) && !interface_exists($class)) {
+                static::fail($class . ' is used by the example but does not exist.');
+            }
+            $doc = (string) (new \ReflectionClass($class))->getDocComment();
+            static::assertStringContainsString('Public API: stable within a major version', $doc, $class . ' is used by the example but not marked public.');
+            $listed = substr($class, \strlen('Mn\\MultiDelivery\\'));
+            static::assertStringContainsString('`' . $listed . '`', $policy, $class . ' is used by the example but not listed in docs/compatibility.md as `' . $listed . '`.');
+        }
+        foreach (array_unique($tags) as $tag) {
+            static::assertStringContainsString('`' . $tag . '`', $policy, 'Tag ' . $tag . ' is used by the example but not listed in docs/compatibility.md.');
+        }
+    }
+
+    /**
+     * @return list<string> fully qualified class names of one use statement (without "use" and ";")
+     */
+    private static function importedClasses(string $use): array
+    {
+        $use = trim((string) preg_replace('/\s+/', ' ', $use));
+        $open = strpos($use, '{');
+        if ($open === false) {
+            return [trim((string) preg_replace('/ as \w+$/i', '', $use))];
+        }
+        $prefix = rtrim(substr($use, 0, $open));
+        $classes = [];
+        foreach (explode(',', trim(substr($use, $open + 1), " }")) as $member) {
+            $member = trim((string) preg_replace('/ as \w+$/i', '', trim($member)));
+            if ($member !== '') {
+                $classes[] = $prefix . $member;
+            }
+        }
+
+        return $classes;
+    }
 }

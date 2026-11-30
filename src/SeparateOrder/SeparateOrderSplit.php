@@ -8,7 +8,7 @@ use Shopware\Core\Checkout\Cart\Cart;
  * A cart divided into the main order (everything that stays in the shipping
  * country) and one separate order per delivery to another country.
  *
- * Public API: stable within a major version.
+ * @internal passed between the separate-order classes only; not part of the public API since 2.0.0
  */
 final class SeparateOrderSplit
 {

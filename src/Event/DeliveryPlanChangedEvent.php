@@ -11,7 +11,9 @@ use Symfony\Contracts\EventDispatcher\Event;
 
 /**
  * Dispatched after the customer changed the delivery plan (storefront or
- * Store API) and the cart was recalculated.
+ * Store API) and the cart was recalculated. Also dispatched when the input
+ * was refused (unknown rule, group or item): the plan is then unchanged.
+ * Not dispatched while Multi Delivery is switched off for the sales channel.
  *
  * Public API: stable within a major version.
  */

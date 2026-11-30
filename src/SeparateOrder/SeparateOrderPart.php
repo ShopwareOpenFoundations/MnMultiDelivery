@@ -9,7 +9,7 @@ use Shopware\Core\Checkout\Customer\Aggregate\CustomerAddress\CustomerAddressEnt
  * One delivery to another country, turned into a cart of its own that is
  * placed as a separate order.
  *
- * Public API: stable within a major version.
+ * @internal passed between the separate-order classes only; not part of the public API since 2.0.0
  */
 final class SeparateOrderPart
 {

@@ -7,9 +7,11 @@ use Shopware\Core\System\Country\CountryEntity;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
 
 /**
- * All registered address policies; an address must be allowed by each.
+ * All registered address policies (tag "mn.multi_delivery.address_policy");
+ * an address must be allowed by each.
  *
- * @internal
+ * Public API: stable within a major version (the public methods and the service
+ * id). The constructor is internal: get the service from the container.
  */
 class DeliveryAddressPolicies
 {

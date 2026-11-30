@@ -9,7 +9,7 @@
                     "Multi Delivery"
                 ],
                 "summary": "Load the delivery planner",
-                "description": "Returns the delivery plan of the current cart and what the customer can do with it. Requires a logged-in customer or guest.",
+                "description": "Returns the delivery plan of the current cart and what the customer can do with it. Requires a logged-in customer or guest; without one the response is 403 (CHECKOUT__CUSTOMER_NOT_LOGGED_IN).",
                 "operationId": "readMnMultiDelivery",
                 "responses": {
                     "200": {
@@ -32,7 +32,7 @@
                     "Multi Delivery"
                 ],
                 "summary": "Turn splitting on or off",
-                "description": "Turns the delivery plan on or off for the current cart.",
+                "description": "Turns the delivery plan on or off for the current cart. A missing enabled counts as false. A refused input is not an error: the response is 200 with the recalculated cart and an unchanged plan. While Multi Delivery is switched off for the sales channel, every action returns the unchanged cart.",
                 "operationId": "mnMultiDeliveryToggle",
                 "responses": {
                     "200": {
@@ -73,7 +73,7 @@
                     "Multi Delivery"
                 ],
                 "summary": "Choose the splitting rule",
-                "description": "Sets one of the offered splitting rules (see GET strategies).",
+                "description": "Sets one of the offered splitting rules (see GET strategies). Refused: a rule not in strategies leaves the active rule unchanged. A refused input is not an error: the response is 200 with the recalculated cart and an unchanged plan. While Multi Delivery is switched off for the sales channel, every action returns the unchanged cart.",
                 "operationId": "mnMultiDeliveryStrategy",
                 "responses": {
                     "200": {
@@ -114,7 +114,7 @@
                     "Multi Delivery"
                 ],
                 "summary": "Set address and shipping method of a delivery",
-                "description": "Omit or send null to use the cart's shipping address or shipping method.",
+                "description": "Omit or send null to use the cart's shipping address or shipping method. Refused: a groupId the planner doesn't show (not main, not in manualGroups, not a delivery of the current split) or a 31st delivery with its own settings stores nothing; an addressId or shippingMethodId that isn't a 32-character lowercase hex id is stored as null. Stored but reported in the cart's errors: an address that can't be used (deleted, not the customer's, rejected by the address policies) gives the error mn-multi-delivery-address-blocked, which blocks the order; an unavailable shipping method gives the warning mn-multi-delivery-shipping-method-changed and the delivery ships with the main delivery's method. A refused input is not an error: the response is 200 with the recalculated cart and an unchanged plan. While Multi Delivery is switched off for the sales channel, every action returns the unchanged cart.",
                 "operationId": "mnMultiDeliveryGroup",
                 "responses": {
                     "200": {
@@ -169,7 +169,7 @@
                     "Multi Delivery"
                 ],
                 "summary": "Add a delivery",
-                "description": "Manual rule only. Adds an empty delivery (at most five).",
+                "description": "Adds an empty delivery to plan.manualGroups (ids delivery-2, delivery-3, ...), used by rules with manualMoves (the manual rule); with another rule it is kept for when the customer switches to the manual rule. Refused: a sixth added delivery leaves manualGroups unchanged. A refused input is not an error: the response is 200 with the recalculated cart and an unchanged plan. While Multi Delivery is switched off for the sales channel, every action returns the unchanged cart.",
                 "operationId": "mnMultiDeliveryAddGroup",
                 "responses": {
                     "200": {
@@ -192,7 +192,7 @@
                     "Multi Delivery"
                 ],
                 "summary": "Remove a delivery",
-                "description": "Manual rule only. Its items go back to the first delivery.",
+                "description": "Removes a delivery the customer added (an id in plan.manualGroups) with its address and shipping method; its items go back to the first delivery. Refused: any other id (main, a delivery of an automatic rule, an unknown id) leaves the plan unchanged. A refused input is not an error: the response is 200 with the recalculated cart and an unchanged plan. While Multi Delivery is switched off for the sales channel, every action returns the unchanged cart.",
                 "operationId": "mnMultiDeliveryRemoveGroup",
                 "responses": {
                     "200": {
@@ -233,7 +233,7 @@
                     "Multi Delivery"
                 ],
                 "summary": "Move items between deliveries",
-                "description": "Moves a quantity of a top-level cart item. With an automatic rule this is stored as an adjustment.",
+                "description": "Moves a quantity of a top-level cart item from one delivery to another (toGroupId; the storefront form calls the target groupId). With an automatic rule this is stored as an adjustment. A quantity above what fromGroupId holds is capped. Refused: an unknown lineItemId, a fromGroupId that doesn't hold the item, a toGroupId not in moveTargets or equal to fromGroupId, or a rule that allows neither manual moves nor adjustments leave the distribution unchanged. A refused input is not an error: the response is 200 with the recalculated cart and an unchanged plan. While Multi Delivery is switched off for the sales channel, every action returns the unchanged cart.",
                 "operationId": "mnMultiDeliveryMove",
                 "responses": {
                     "200": {
@@ -266,7 +266,7 @@
                                     "quantity": {
                                         "type": "integer",
                                         "minimum": 0,
-                                        "description": "0 moves the whole quantity."
+                                        "description": "0 (or a missing value) moves the whole quantity."
                                     }
                                 },
                                 "required": [
@@ -287,7 +287,7 @@
                     "Multi Delivery"
                 ],
                 "summary": "Back to the automatic split",
-                "description": "Drops the customer's adjustments of the active automatic rule.",
+                "description": "Drops the customer's adjustments of the active automatic rule; adjustments stored for other rules stay. With the manual rule nothing changes. A refused input is not an error: the response is 200 with the recalculated cart and an unchanged plan. While Multi Delivery is switched off for the sales channel, every action returns the unchanged cart.",
                 "operationId": "mnMultiDeliveryReset",
                 "responses": {
                     "200": {

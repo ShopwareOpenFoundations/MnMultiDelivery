@@ -10,6 +10,7 @@
                 "required": [
                     "apiAlias",
                     "plan",
+                    "blockReason",
                     "strategies",
                     "strategy",
                     "manualMoves",
@@ -18,6 +19,7 @@
                     "manualGroups",
                     "moveTargets",
                     "groupNumbers",
+                    "extraShippingCosts",
                     "shippingCountryId",
                     "addressIds",
                     "separateOrders"
@@ -83,8 +85,10 @@
                         "description": "Display number per group id."
                     },
                     "extraShippingCosts": {
-                        "type": "number",
-                        "nullable": true,
+                        "type": [
+                            "number",
+                            "null"
+                        ],
                         "description": "What the split adds to the shipping costs, compared with a single delivery: what the customer saves by shipping everything together. Null when the cart isn't split."
                     },
                     "shippingCountryId": {
@@ -98,15 +102,17 @@
                             "type": "string",
                             "pattern": "^[0-9a-f]{32}$"
                         },
-                        "description": "Customer addresses a delivery may use."
+                        "description": "Customer addresses a delivery may use (allowed by every address policy)."
                     },
                     "separateOrders": {
                         "type": "object",
                         "description": "Separate orders (setting countryMode: separateOrders = hybrid, only deliveries to other countries; allSeparate = every delivery). When the cart has some, orders lists every order the checkout will place: the separate orders first, the main order last.",
                         "required": [
                             "enabled",
+                            "mode",
                             "paymentAllowed",
                             "orders",
+                            "separateGroupIds",
                             "totalPrice"
                         ],
                         "properties": {
@@ -138,6 +144,8 @@
                                     "type": "object",
                                     "required": [
                                         "main",
+                                        "groupId",
+                                        "addressId",
                                         "countryId",
                                         "lineItems",
                                         "positionPrice",
@@ -197,6 +205,10 @@
                                             "type": "array",
                                             "items": {
                                                 "type": "object",
+                                                "required": [
+                                                    "taxRate",
+                                                    "tax"
+                                                ],
                                                 "properties": {
                                                     "taxRate": {
                                                         "type": "number"

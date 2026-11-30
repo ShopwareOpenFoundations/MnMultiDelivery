@@ -33,6 +33,19 @@ class DeliveryPlanTest extends TestCase
         static::assertSame(['sofa' => []], $plan->getAssignments());
     }
 
+    public function testOnlyAddedGroupsCanBeRemoved(): void
+    {
+        $plan = new DeliveryPlan(true, 'availability');
+        $plan->setGroupSettings(DeliveryPlan::MAIN_GROUP, str_repeat('a', 32), str_repeat('b', 32));
+        $plan->setGroupSettings('later', str_repeat('c', 32), null);
+
+        $plan->removeManualGroup(DeliveryPlan::MAIN_GROUP);
+        $plan->removeManualGroup('later');
+
+        static::assertSame(['addressId' => str_repeat('a', 32), 'shippingMethodId' => str_repeat('b', 32)], $plan->getGroupSettings(DeliveryPlan::MAIN_GROUP));
+        static::assertSame(['addressId' => str_repeat('c', 32), 'shippingMethodId' => null], $plan->getGroupSettings('later'));
+    }
+
     public function testAssignmentsAndAdjustmentsDropEmptyGroups(): void
     {
         $plan = new DeliveryPlan(true, 'availability');

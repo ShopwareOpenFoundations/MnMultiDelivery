@@ -18,9 +18,15 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 /**
  * Changes the delivery plan of the current cart and recalculates it. Shared
  * by the storefront routes and the Store API, so both behave the same.
- * Every change dispatches DeliveryPlanChangedEvent.
  *
- * Public API: the public methods are stable within a major version.
+ * Every change dispatches DeliveryPlanChangedEvent, also when the input was
+ * refused and the plan stays as it was; while Multi Delivery is switched off
+ * for the sales channel, changes return the unchanged cart without the event.
+ *
+ * Public API: stable within a major version (the public methods, the keys
+ * describe() returns, the constants and the service id; the limits may be
+ * raised in a minor version). The constructor is internal: get the service
+ * from the container; subclassing or decorating it isn't covered.
  */
 class DeliveryPlanService
 {
@@ -105,9 +111,16 @@ class DeliveryPlanService
         });
     }
 
+    /**
+     * Removes a delivery the customer added. Ids that aren't in the plan's
+     * manual groups ("main", deliveries of an automatic rule) change nothing.
+     */
     public function removeGroup(SalesChannelContext $context, string $groupId): Cart
     {
         return $this->change($context, DeliveryPlanChangedEvent::ACTION_REMOVE_GROUP, static function (DeliveryPlan $plan) use ($groupId): void {
+            if (!\in_array($groupId, $plan->getManualGroups(), true)) {
+                return;
+            }
             $plan->removeManualGroup($groupId);
         });
     }

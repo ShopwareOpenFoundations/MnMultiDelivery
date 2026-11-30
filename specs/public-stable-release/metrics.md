@@ -13,6 +13,7 @@ Written during the flow. Read by /retro and /evolve.
 |---|---|---|---|---|
 | T1 | 0 (no reviewer by plan; orchestrator read the diff) | no | no (identity set by the orchestrator before the plan commit) | no |
 | T2 | 0 (no reviewer by plan; orchestrator read the diff) | no | minor: architecture's reason for memoized config was wrong (Shopware's Kernel::handle never resets services); 403 code is FRAMEWORK__ROUTING_CUSTOMER_NOT_LOGGED_IN | no |
+| T7 | 2 (round 1: route names marked internal contradicted public form actions; schema minimum vs "negative"; example-import regex) | 1 (owner decision P1: remove-group for non-manual ids fixed before 2.0.0) | yes: P1 code fix added on owner approval; architecture's move-refusal assumption wrong (code caps) | no |
 
 ## Outcome
 - Acceptance criteria met first time:

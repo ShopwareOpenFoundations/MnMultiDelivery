@@ -109,8 +109,17 @@ class DeliveryPlan extends Struct
         return $id;
     }
 
+    /**
+     * Removes a delivery the customer added, with its settings and assignments.
+     * Any other id (the first delivery "main", a delivery of an automatic rule,
+     * an unknown id) is ignored.
+     */
     public function removeManualGroup(string $groupId): void
     {
+        if (!\in_array($groupId, $this->manualGroups, true)) {
+            return;
+        }
+
         $this->manualGroups = array_values(array_filter($this->manualGroups, static fn (string $id) => $id !== $groupId));
         unset($this->groups[$groupId]);
         foreach ($this->assignments as $lineItemId => $groups) {

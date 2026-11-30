@@ -15,7 +15,9 @@ use Shopware\Core\System\SystemConfig\SystemConfigService;
  * services tagged "mn.multi_delivery.blocker" (SplitBlockerInterface),
  * which run after the built-in checks.
  *
- * Public API: stable within a major version.
+ * Public API: stable within a major version (the REASON_* constants, the public
+ * methods and the service id). The constructor is internal: get the service from
+ * the container; subclassing or decorating it isn't covered.
  */
 class SplitGuard
 {

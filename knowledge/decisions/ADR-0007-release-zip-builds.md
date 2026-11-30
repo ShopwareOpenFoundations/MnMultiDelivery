@@ -23,3 +23,6 @@ Remove the built assets from git (and ignore them). On every version tag, CI bui
 - CI needs a release job (shopware-cli); integration tests must build the assets too, or the admin-override check and storefront behaviour run against sources only [inferred].
 - Shops that copy the plugin folder switch to installing the release zip.
 - README "Installation" and "Development" need rewriting. Estimated about 1 day. Not yet planned as a feature.
+
+## Note (2026-11-30, FEAT-0001)
+The "no builds in git" part is postponed by [ADR-0015](ADR-0015-committed-builds-source-hash.md): the builds stay committed for 2.x because Composer installs need them, and CI checks a recorded source hash against drift. The release-zip part stays as decided, not implemented yet (no zip is attached to GitHub releases).

@@ -2,7 +2,27 @@
 
 ## 2.0.0
 
-- Placeholder: filled in by T7 (public API review, binding compatibility promise, package rename to `mnaczenski/multi-delivery`).
+First Composer release, as the package `mnaczenski/multi-delivery` (before: `mn/multi-delivery`, never published on Packagist). The plugin name `MnMultiDelivery`, the PHP namespace `Mn\MultiDelivery` and every public identifier are unchanged; settings and order data stay. No new features.
+
+- **The public API is now a binding promise:** from 2.0.0 on, everything listed in `docs/compatibility.md` only changes incompatibly in a new major version, and anything a major version removes or changes is deprecated in an earlier minor version first. Before, the policy was followed on a best-effort basis; best effort now applies to support response times only.
+- **Support period:** 2.x receives bug and security fixes for 12 months after 3.0.0 is released. 1.x receives no fixes.
+- **Supported:** Shopware 6.7.14 and newer 6.7 releases, PHP 8.2 or newer. CI runs on 6.7.14.0 and the newest released 6.7, resolved on every run; trunk as an early warning. CI also installs the example plugin, fails when tests that should run were skipped, checks that the committed administration and storefront builds match their sources, and checks on a version tag that it matches `composer.json` and this changelog.
+- **New tests:** integration tests for the Store API (planner state and every action, each with a refused input) and for separate orders placed for real (two countries with their taxes; a failure while placing cancels the orders already placed and their open payments).
+- **API review before 2.0.0:** the whole public API was reviewed once (`specs/public-stable-release/api-review.md`). It removed or renamed nothing; apart from the `remove-group` fix above it changed no code or behaviour; it made explicit what was ambiguous:
+  - now **internal** (doc and docblock only): `SeparateOrderSplit` and `SeparateOrderPart` (no public method, event or route passes them; they are marked `@internal`); the constructors of the services `DeliveryPlanService`, `SplitGuard` and `SplitSettings` (get them from the container; subclassing or decorating them isn't covered, mocking them in tests is); the cart extension `mnSingleDelivery` (use the Store API field `extraShippingCosts`). The values of `DeliveryPlanService::MAX_MANUAL_GROUPS` and `MAX_CONFIGURED_GROUPS` may be raised in a minor version;
+  - now **listed as public**: `DeliveryAddressPolicies` with `isAllowed()` and `isCountryAllowed()` (announced in 1.3.0 while the class was `@internal`); the constructors of the events, for tests of listeners; the cart processor's position at priority −5050 between Shopware's `DeliveryProcessor` and `PromotionDeliveryProcessor`; the built-in rules' tag priorities; the block `mn_multi_delivery_cart_hint` and the page data `page.extensions.mnMultiDeliveryCartHint`; the keys of the confirm page data `page.extensions.mnMultiDelivery`; the variables inside a planner delivery; the storefront plugin's selector and option names; the route name of the admin *Deliveries* tab; the snippet keys `checkout.mn-multi-delivery-*` and `error.MN_MULTI_DELIVERY__*` and the snippet naming conventions; the values of the choice settings; the document config key `mnOrderDeliveryId`;
+  - **rules stated:** no new methods on public interfaces (and no new abstract methods on `AbstractDeliveryPlanRoute`) in minor versions; new constructor arguments of events and value classes only as optional trailing ones;
+  - **Store API, documented in the schema** (`/store-api/_info/openapi3.json`): what each action does with an input it refuses (it is not an error: `200` with the recalculated cart and an unchanged plan; see `docs/compatibility.md`); `blockReason`, `extraShippingCosts`, `separateOrders.mode`, `separateOrders.separateGroupIds`, `orders[].groupId` and `orders[].addressId` are marked as always present (they always were); `DeliveryPlanChangedEvent` is also dispatched after a refused input, and not while Multi Delivery is switched off for the sales channel.
+- **Fixed:** Store API and storefront `remove-group` with an id that isn't a delivery the customer added (`main`, or a delivery of an automatic rule) cleared the address and shipping method chosen for that delivery. It now changes nothing, like every other refused input; `DeliveryPlan::removeManualGroup()` ignores such ids too.
+- The example plugin is now `mnaczenski/multi-delivery-example` and requires `mnaczenski/multi-delivery ^2.0` and Shopware 6.7.14; its test also checks that it uses only public API.
+
+**Upgrade:** nothing to configure. The administration and storefront builds ship with the package; no Node needed.
+
+1. Install with Composer:
+   - from a copied or cloned 1.x plugin in `custom/plugins/MnMultiDelivery`: delete that directory, then `composer require mnaczenski/multi-delivery:^2.0`;
+   - if your project required the plugin as `mn/multi-delivery` (from a path or VCS repository): `composer remove mn/multi-delivery` first, then `composer require mnaczenski/multi-delivery:^2.0`.
+2. `bin/console plugin:refresh` and `bin/console plugin:update MnMultiDelivery`.
+3. `bin/console theme:compile` and `bin/console cache:clear`.
 
 ## 1.4.0
 

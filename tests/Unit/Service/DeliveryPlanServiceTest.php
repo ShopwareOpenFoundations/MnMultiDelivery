@@ -104,6 +104,31 @@ class DeliveryPlanServiceTest extends TestCase
         static::assertSame([], $plan->getAdjustments('availability'));
     }
 
+    public function testRemovingADeliveryThatWasNotAddedChangesNothing(): void
+    {
+        $events = [];
+        $this->dispatcher->addListener(DeliveryPlanChangedEvent::class, static function (DeliveryPlanChangedEvent $event) use (&$events): void {
+            $events[] = $event->getAction();
+        });
+        $plan = new DeliveryPlan(true, 'manual');
+        $added = $plan->addManualGroup();
+        $plan->setGroupSettings(DeliveryPlan::MAIN_GROUP, str_repeat('a', 32), str_repeat('b', 32));
+        $plan->setAssignments('chair', [$added => 1]);
+        $before = clone $plan;
+        $service = $this->service($this->cart($plan, ['main' => ['chair' => 1], $added => ['chair' => 1]]));
+        $context = Generator::generateSalesChannelContext();
+
+        $service->removeGroup($context, DeliveryPlan::MAIN_GROUP);
+        $service->removeGroup($context, 'now');
+
+        static::assertEquals($before, $plan);
+        static::assertSame(['remove-group', 'remove-group'], $events);
+
+        $service->removeGroup($context, $added);
+
+        static::assertSame([], $plan->getManualGroups());
+    }
+
     public function testSettingsOnlyForDeliveriesThePlannerShows(): void
     {
         $plan = new DeliveryPlan(true, 'availability');

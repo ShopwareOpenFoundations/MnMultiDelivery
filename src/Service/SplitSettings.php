@@ -9,7 +9,9 @@ use Shopware\Core\System\SystemConfig\SystemConfigService;
 /**
  * The merchant's split settings per sales channel (see config.xml).
  *
- * Public API: stable within a major version.
+ * Public API: stable within a major version (the constants, the public methods and
+ * the service id). The constructor is internal: get the service from the container;
+ * subclassing or decorating it isn't covered.
  */
 class SplitSettings
 {
@@ -53,10 +55,6 @@ class SplitSettings
     }
 
     /**
-     * The plan of a cart the customer has not touched yet: split automatically
-     * with the default strategy when the merchant enabled that.
-     */
-    /**
      * Whether the cart page mentions the deliveries (on unless switched off).
      */
     public function cartHint(SalesChannelContext $context): bool
@@ -64,6 +62,10 @@ class SplitSettings
         return (bool) ($this->systemConfig->get(self::PREFIX . 'cartHint', $context->getSalesChannelId()) ?? true);
     }
 
+    /**
+     * The plan of a cart the customer has not touched yet: split automatically
+     * with the default strategy when the merchant enabled that.
+     */
     public function defaultPlan(SalesChannelContext $context): DeliveryPlan
     {
         return new DeliveryPlan(
