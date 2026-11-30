@@ -33,8 +33,8 @@ per path by category (term list, see check-terms.py) and fails when a changed
 path lies outside specs/, knowledge/, docs/system/, CLAUDE.md, README.md
 ("re-run the suite"). ``history-paths`` fails, in every run, for any path
 whose blob the rules changed in any commit (also content removed later)
-outside those paths; every commit message the rules changed is listed
-(``MESSAGE``, by category).
+outside those paths; every commit and annotated-tag message the rules changed
+is listed (``MESSAGE``, by category).
 
 ``--positive-control`` (neutral-rule run with a token picked at run time, see
 RELEASING.md): the term-rule check is skipped (SKIP) and ``control-effect``
@@ -481,6 +481,7 @@ def run(argv):
         v.fail('refs', 'tag rename maps two old tags to the same name')
     tag_batch_old, tag_batch_new = ct.Batch(old), ct.Batch(new)
     annotated = lightweight = 0
+    changed_tag_messages = []  # (old name, new name, categories) of tag messages the rules changed
     try:
         for new_name, old_name in sorted(expected_refs.items()):
             o_sha, o_type, o_peeled = old_refs[old_name]
@@ -514,6 +515,9 @@ def run(argv):
                 if n['tagger'][1] != expect:
                     v.fail('tags', '%s: tagger email is %s' % (where, n['tagger'][1].decode('utf-8', 'replace')))
             expected_message = apply_rules(message_rules, o['message']) if message_rules else o['message']
+            if expected_message != o['message']:
+                categories = sorted(set(c for _l, c in scanner.scan(o['message']))) or ['rule (no listed term)']
+                changed_tag_messages.append((old_name[len('refs/tags/'):], new_name[len('refs/tags/'):], categories))
             if expected_message != n['message']:
                 v.fail('tags', '%s: message differs from rules(old message)' % where)
     finally:
@@ -566,12 +570,16 @@ def run(argv):
     for commit, categories in changed_messages:
         print('MESSAGE\tcommit %s -> %s\tmessage changed by the rules\t%s' % (
             commit[:12], (mapping.get(commit) or '?')[:12], ', '.join(categories)))
+    for old_tag, new_tag, categories in changed_tag_messages:
+        print('MESSAGE\ttag %s -> %s\tmessage changed by the rules\t%s' % (
+            scanner.redact(old_tag), scanner.redact(new_tag), ', '.join(categories)))
     outside = sorted(p for p in changed_blob_paths if not allowed(p))
     for name in outside:
         v.fail('history-paths', '%s changed by the rules in commit %s (and maybe later) outside %s: '
                'narrow the rule or re-run the suite on that content' % (name, changed_blob_paths[name][:12], ALLOWED_TEXT))
     v.result('history-paths', len(changed_blob_paths), 'path(s) with a blob changed by the rules in some commit, '
-             'all under allowed paths; %d commit message(s) changed (listed as MESSAGE)' % len(changed_messages))
+             'all under allowed paths; %d commit message(s) and %d tag message(s) changed (listed as MESSAGE)'
+             % (len(changed_messages), len(changed_tag_messages)))
     if args.positive_control:
         if not changed_blob_paths:
             v.fail('control-effect', 'the control rule changed no blob')
