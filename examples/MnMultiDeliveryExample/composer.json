@@ -1,12 +1,12 @@
 {
-    "name": "mn/multi-delivery-example",
+    "name": "mnaczenski/multi-delivery-example",
     "description": "Example project plugin for Multi Delivery: a custom splitting rule, an allocation listener, a blocker, order data and a template override",
     "type": "shopware-platform-plugin",
     "version": "1.0.0",
     "license": "MIT",
     "require": {
-        "shopware/core": "~6.7.0",
-        "mn/multi-delivery": "^1.0"
+        "shopware/core": "~6.7.14",
+        "mnaczenski/multi-delivery": "^2.0"
     },
     "extra": {
         "shopware-plugin-class": "Mn\\MultiDeliveryExample\\MnMultiDeliveryExample",

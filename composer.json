@@ -1,14 +1,20 @@
 {
-    "name": "mn/multi-delivery",
+    "name": "mnaczenski/multi-delivery",
     "description": "Multi Delivery - several deliveries per order, each with its own address and shipping method, split by the customer or by rules",
     "type": "shopware-platform-plugin",
-    "version": "1.4.0",
+    "version": "2.0.0",
     "license": "MIT",
     "authors": [
         {
-            "name": "mn"
+            "name": "Moritz Naczenski"
         }
     ],
+    "homepage": "https://github.com/ShopwareCommunityProjects/MnMultiDelivery",
+    "support": {
+        "issues": "https://github.com/ShopwareCommunityProjects/MnMultiDelivery/issues",
+        "source": "https://github.com/ShopwareCommunityProjects/MnMultiDelivery",
+        "security": "https://github.com/ShopwareCommunityProjects/MnMultiDelivery/security/policy"
+    },
     "require": {
         "php": ">=8.2",
         "shopware/core": "~6.7.14",

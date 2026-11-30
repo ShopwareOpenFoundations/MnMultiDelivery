@@ -11,6 +11,7 @@ Written during the flow. Read by /retro and /evolve.
 ## Build
 | Task | Review rounds | Escalated | Plan deviation | Owned-file violation |
 |---|---|---|---|---|
+| T1 | 0 (no reviewer by plan; orchestrator read the diff) | no | no (identity set by the orchestrator before the plan commit) | no |
 
 ## Outcome
 - Acceptance criteria met first time:

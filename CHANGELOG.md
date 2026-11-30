@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.0
+
+- Placeholder: filled in by T7 (public API review, binding compatibility promise, package rename to `mnaczenski/multi-delivery`).
+
 ## 1.4.0
 
 - **No silent fallbacks for a delivery's address and shipping method**, following Shopware's behaviour for the order's own address and shipping method:

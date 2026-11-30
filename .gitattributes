@@ -1,0 +1,11 @@
+# Composer dists (GitHub zipballs) ship only what a shop needs.
+/specs export-ignore
+/knowledge export-ignore
+/docs/system export-ignore
+/docs/video export-ignore
+/tests export-ignore
+/.github export-ignore
+/CLAUDE.md export-ignore
+/RELEASING.md export-ignore
+/phpunit.xml.dist export-ignore
+/phpstan.neon.dist export-ignore
