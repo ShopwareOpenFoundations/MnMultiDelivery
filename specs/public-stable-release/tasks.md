@@ -13,7 +13,7 @@ Owner answers needed before start (architecture.md, Open questions): 8, 11 (T1);
 | T1 | Foundation: git identity, package metadata, version 2.0.0, example, export rules, changelog stub | owner OQ 8, 11 | R2, R8, R11 | done |
 | T2 | Integration-test foundation: idempotent seed, Store API and order helpers | – | R5, R6 | done |
 | T3 | Release tooling: term list, scanner, rewrite verifier, binary check, RELEASING.md | owner OQ 6 | R1, R2, R3, R4, R10, R15 | done |
-| T4 | CI for the public repository and builds in sync | T1, owner OQ 1, 2 | R8, R10, R11 | todo |
+| T4 | CI for the public repository and builds in sync | T1, owner OQ 1, 2 | R8, R10, R11 | done |
 | T5 | Store API integration tests | T2, T7 | R5 | todo |
 | T6 | Separate-order placement integration tests | T2 | R6 | todo |
 | T7 | Public API review and the 2.0.0 promise | T1 | R9, R14 | done |

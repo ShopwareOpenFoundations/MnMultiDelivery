@@ -14,6 +14,7 @@ Written during the flow. Read by /retro and /evolve.
 | T1 | 0 (no reviewer by plan; orchestrator read the diff) | no | no (identity set by the orchestrator before the plan commit) | no |
 | T2 | 0 (no reviewer by plan; orchestrator read the diff) | no | minor: architecture's reason for memoized config was wrong (Shopware's Kernel::handle never resets services); 403 code is FRAMEWORK__ROUTING_CUSTOMER_NOT_LOGGED_IN | no |
 | T3 | 2 (round 1: verifier passed rewrites changing code in older commits; R1 image exception wording; undefined shell vars; old tag objects; Packagist org access; deletion loop stdin) | 1 (owner decision: screenshots/video showing the shop name accepted) | yes: binary check found the shop name in 4 screenshots and the video → owner exception | no |
+| T4 | 1 (APPROVED; follow-up applied: integration count 8/18, portable build hash) | no | minor: no PHPStan raise or zend.assertions fixes needed (unlike the sibling); --min-tests 15 set ahead of T5/T6, T9 raises it | no |
 | T7 | 2 (round 1: route names marked internal contradicted public form actions; schema minimum vs "negative"; example-import regex) | 1 (owner decision P1: remove-group for non-manual ids fixed before 2.0.0) | yes: P1 code fix added on owner approval; architecture's move-refusal assumption wrong (code caps) | no |
 
 ## Outcome
