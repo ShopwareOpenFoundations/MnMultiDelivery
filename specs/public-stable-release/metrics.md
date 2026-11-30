@@ -22,7 +22,7 @@ Written during the flow. Read by /retro and /evolve.
 | T9c | 1 (APPROVED; follow-up: time limit, doc limits, compressor test, enum pattern, unit floor 141, null-container log) | no (added on owner decision) | added during build | yes (approved: CLAUDE.md commands table, tests.yml unit floor) |
 | T8 | 0 (no reviewer by plan; orchestrator read the diff stats and open items) | no | minor: security channel pending owner decision; uninstall derived from code, observation left to T9 | no |
 | T7 | 2 (round 1: route names marked internal contradicted public form actions; schema minimum vs "negative"; example-import regex) | 1 (owner decision P1: remove-group for non-manual ids fixed before 2.0.0) | yes: P1 code fix added on owner approval; architecture's move-refusal assumption wrong (code caps) | no |
-| T10 | pending (reviewer by plan) | no | minor: 3 commits keep their ids (root, 1.0.0, 1.1.0), so RELEASING §5 step 8's old-id grep would false-alarm on the peeled 1.0.0/1.1.0 lines; `old-ids-replaced.txt` added to the backup | no |
+| T10 | 1 (APPROVED; follow-up by the orchestrator: RELEASING §5 steps 8/9 use old-ids-replaced.txt, §3 records it; "all ids change" wording corrected; R4 AC clarified) | no | minor: 3 commits keep their ids (root, 1.0.0, 1.1.0), so RELEASING §5 step 8's old-id grep would false-alarm on the peeled 1.0.0/1.1.0 lines; `old-ids-replaced.txt` added to the backup | no |
 
 ## Outcome
 - Acceptance criteria met first time:

@@ -63,7 +63,7 @@ If we do nothing: the plugin stays a showcase nobody can install with Composer, 
 - R1: Given the cleaned repository, when the files and every commit and tag (contents, messages, author/committer/tagger data, every stored object) are searched case-insensitively for every term in the term list, then nothing is found.
 - R2: Given the cleaned history, when author, committer and tagger emails of all commits and tags are listed, then each is `m.naczenski@shopware.com`.
 - R3: Given the uncleaned and cleaned repositories, when their trees at the last commit are compared, then the only differences are the removed references (listed), and the commit count is unchanged.
-- R4: Given the public repository after publishing, when its branches and tags are listed (`git ls-remote`), then they equal the local cleaned refs, the tags are `1.0.0`–`1.4.0` and `2.0.0`, and none of the old `v*` tags or old commit IDs remain.
+- R4: Given the public repository after publishing, when its branches and tags are listed (`git ls-remote`), then they equal the local cleaned refs, the tags are `1.0.0`–`1.4.0` and `2.0.0`, and none of the old `v*` tags, old tag objects or commit IDs replaced by the rewrite remain (commits the rewrite left byte-identical keep their IDs).
 - R5: Given CI, when the integration suite runs, then a test exists and passes for the planner state and for each planner action of the Store API, each with a refused input.
 - R6: Given CI, when the integration suite runs, then the two-country separate-orders test and the failure-compensation test exist and pass.
 - R7: Given the README, when it is read, then each listed known limitation is present.
@@ -79,7 +79,7 @@ If we do nothing: the plugin stays a showcase nobody can install with Composer, 
 ## Constraints and dependencies
 - Publishing (force-push, tag deletion on the remote, Packagist registration, tagging) is done by the owner; agents prepare everything and never push.
 - The repository is already public: the rewrite needs a force-push over `main` and replaces every tag. Clones and forks made before keep the old history.
-- Rewriting history changes every commit ID; the live shop's deploy notes refer to old commit IDs only locally.
+- Rewriting history changes commit IDs from the first touched commit onward (clean earlier commits keep theirs); the live shop's deploy notes refer to old commit IDs only locally.
 - Docs stay generic: no live-shop names; theme-specific fixes stay out of the repository.
 - ADR-0011 (best effort) is superseded by R9's promise. ADR-0007 (release zip builds) stays, but no zip is attached to GitHub releases yet.
 - Built storefront and admin assets are still committed today (ADR-0007's move to release-zip builds isn't done). A Composer install must end up with working assets; R11's README says what the installer has to do for that.
@@ -103,3 +103,4 @@ None.
 - 2026-11-30: Protection after publishing: a ruleset on `main` blocking force-pushes and deletion (no required reviews), and a tag ruleset blocking deletion and moving of release tags; set by the owner only after the rewrite's force-push and old-tag deletion. Required CI checks for pull requests optional later. (owner)
 - 2026-11-30: SECURITY.md presents the plugin as an Open Foundation, not a production-ready product: reports are welcome via Shopware's form, but assessment, answer, fix and timeline are not guaranteed (best effort). (owner)
 - 2026-11-30: Stored carts that hold the plugin's cart extension break Store API cart responses (500) once the plugin's code is removed. Fixed before 2.0.0: uninstall removes the plugin's extensions from stored carts (task T9c); the data page and README say what uninstall does to carts. (owner)
+- 2026-11-30: R4's acceptance criterion clarified after T10: the root, 1.0.0 and 1.1.0 commits were already clean and kept their IDs; they are published again under `1.0.0`/`1.1.0`. "No old commit ID" means no ID the rewrite replaced (`old-ids-replaced.txt` in the backup). (orchestrator, from the T10 review; for the owner to note)

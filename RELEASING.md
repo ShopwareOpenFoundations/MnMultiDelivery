@@ -140,7 +140,12 @@ The public history (`main`, tags `v1.0.0`, `v1.1.0`, `v1.2.0`, `v1.4.0`) contain
    git filter-repo --replace-text rules.txt --replace-message rules.txt --mailmap mailmap \
      --tag-rename v: --prune-empty never --prune-degenerate never
    ```
-   `--single-branch` leaves local-only branches out; the tags reachable from `main` come along. `--prune-empty never --prune-degenerate never` keep commits whose only change disappears after replacement (R3: same commit count). filter-repo writes the commit map to `.git/filter-repo/commit-map`, repacks, and removes the clone's `origin` remote itself.
+   `--single-branch` leaves local-only branches out; the tags reachable from `main` come along. `--prune-empty never --prune-degenerate never` keep commits whose only change disappears after replacement (R3: same commit count). filter-repo writes the commit map to `.git/filter-repo/commit-map`, repacks, and removes the clone's `origin` remote itself. Then record the ids the rewrite actually replaced, for section 5 steps 8 and 9 (commits before the first touched one keep their ids):
+   ```sh
+   { awk 'NR>1 && $1!=$2 {print $1}' <scratch>/rewrite/.git/filter-repo/commit-map
+     git -C "$B/repo" for-each-ref --format='%(objectname) %(objecttype)' 'refs/tags/v*' | awk '$2=="tag"{print $1}'; } \
+     | sort -u > "$B/old-ids-replaced.txt"
+   ```
    **Read the rewritten lines** before accepting: list every added line of the rewritten history that contains a replacement (`git -C <scratch>/rewrite log main -p --format= | grep '^+' | grep -i -e '<replacement 1>' -e '<replacement 2>' …`, replacements only, no term) and read each one for sense and grammar (for example "the live shop" followed by a noun). A broken sentence gets a contextual rule (step 3) and the rewrite starts again from a fresh clone.
 6. **Verify on the clone** (all must pass):
    ```sh
@@ -159,7 +164,7 @@ The public history (`main`, tags `v1.0.0`, `v1.1.0`, `v1.2.0`, `v1.4.0`) contain
 
 **Rollback** at any step: move the backup `.git` (`"$B/git-original"` or `"$B/repo/.git"`) back, or `git clone "$B/pre-rewrite.bundle"`. Nothing has been pushed by agents.
 
-Commit ids all change. Specs and knowledge that cite old short ids keep them as text; the backup bundle keeps them resolvable. Clones and forks made before the force-push keep the old history; that is accepted.
+Commit ids change from the first commit the rewrite touches onward; clean commits before it (here the root, 1.0.0 and 1.1.0) keep their ids. Specs and knowledge that cite old short ids keep them as text; the backup bundle keeps them resolvable. Clones and forks made before the force-push keep the old history; that is accepted.
 
 ## 4. Manual SwagCommercial check (ADR-0008)
 
@@ -199,16 +204,18 @@ R=ShopwareCommunityProjects/MnMultiDelivery
    git push origin 1.0.0 1.1.0 1.2.0 1.3.0 1.4.0
    ```
    Both checks exit 0 before the push; otherwise delete the local tag (`git tag -d 1.3.0`) and fix the identity first (the tagger is the repository's `user.email`). The tagged commits carry the old workflow with a `v*` tag trigger, so no CI runs for these tags.
-8. **Check what was published** (R4): `git ls-remote origin` lists exactly `refs/heads/main` at `git rev-parse main` and `refs/tags/1.0.0`–`1.4.0` (with their `^{}` lines) equal to `git show-ref --tags -d`; no `v*` tag; no old commit or old tag object id (`"$B/old-ids-all.txt"`):
+8. **Check what was published** (R4): `git ls-remote origin` lists exactly `refs/heads/main` at `git rev-parse main` and `refs/tags/1.0.0`–`1.4.0` (with their `^{}` lines) equal to `git show-ref -d --heads --tags`; no `v*` tag; no id the rewrite replaced and no old tag object (`"$B/old-ids-replaced.txt"`; the root, 1.0.0 and 1.1.0 commits kept their ids because they were already clean, so `old-ids-all.txt` would raise a false alarm):
    ```sh
-   git ls-remote origin | awk '{print $1}' | grep -F -x -f "$B/old-ids-all.txt" && echo "OLD ID STILL PUBLISHED" || echo "no old id"
+   diff <(git ls-remote origin 'refs/heads/*' 'refs/tags/*' | tr '\t' ' ' | sort -k2) \
+        <(git show-ref -d --heads --tags | sort -k2) && echo "remote equals local"
+   git ls-remote origin | awk '{print $1}' | grep -F -x -f "$B/old-ids-replaced.txt" && echo "OLD ID STILL PUBLISHED" || echo "no old id"
    git ls-remote origin | grep -c 'refs/tags/v'      # must print 0
    ```
 9. **Delete the old workflow runs** (they show old commits and their metadata):
    ```sh
    gh run list -R "$R" --limit 200 --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"' > "$B/runs.txt"
-   while read -r id sha; do grep -qx "$sha" "$B/old-ids.txt" && gh run delete -R "$R" "$id" </dev/null; done < "$B/runs.txt"
-   gh run list -R "$R" --limit 200 --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"' | grep -F -f "$B/old-ids.txt" || echo "no old run left"
+   while read -r id sha; do grep -qx "$sha" "$B/old-ids-replaced.txt" && gh run delete -R "$R" "$id" </dev/null; done < "$B/runs.txt"
+   gh run list -R "$R" --limit 200 --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"' | grep -F -f "$B/old-ids-replaced.txt" || echo "no old run left"
    ```
    `</dev/null` keeps `gh` from reading the rest of `runs.txt` as input. Any id printed by the last command: delete it and repeat.
    GitHub may keep unreachable commits viewable by id for a while; that is accepted like old clones (optionally ask GitHub Support to purge cached views).

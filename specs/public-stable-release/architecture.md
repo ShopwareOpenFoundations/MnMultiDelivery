@@ -133,7 +133,7 @@ Learnings applied: the CI shop differs from tier-app (domains, languages, data),
   10. Wait for CI on the new `main`; fixes are ordinary local commits (re-run R1/R2 checks), owner pushes.
   11. Packagist: submit `https://github.com/ShopwareCommunityProjects/MnMultiDelivery`, connect the GitHub hook; the 1.x tags are expected to be skipped (their `composer.json` names `mn/multi-delivery`), so Packagist lists only `dev-main` until 2.0.0 (Open question 10).
   12. Gate R10: `gh run list --commit "$SHA"` → `true`; `git tag -a 2.0.0 -m "2.0.0" "$SHA"`; `check-terms.py history` and `idents`; `git push origin 2.0.0`; tag-check job green; Packagist shows 2.0.0; hand over to T11.
-- **Commit ids** all change. Specs and knowledge citing old short ids keep them as text (harmless); the backup bundle keeps them resolvable. The owner's local deploy notes refer to old ids only locally (PRD).
+- **Commit ids** change from the first commit the rewrite touches onward (clean earlier commits keep theirs; T10: root, 1.0.0, 1.1.0). Specs and knowledge citing old short ids keep them as text (harmless); the backup bundle keeps them resolvable. The owner's local deploy notes refer to old ids only locally (PRD).
 
 ## Data model and migrations
 None. No table, migration, entity, custom field or setting changes. A new file `src/Resources/app/build-sources.sha256` (if Open question 1 is accepted). Test fixtures created by the seed (tax, tax rule, country assignment, payment/shipping assignment, address) are test data in test shops only.
