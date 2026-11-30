@@ -19,7 +19,7 @@ Owner answers needed before start (architecture.md, Open questions): 8, 11 (T1);
 | T6b | Separate orders keep the customer logged in (persisted context restored) | T6, owner decision | R6 | done |
 | T7 | Public API review and the 2.0.0 promise | T1 | R9, R14 | done |
 | T8 | Docs for outsiders: README, data page, SECURITY, CONTRIBUTING | T1, T7, owner OQ 1, 3, 12 | R7, R11, R12, R13, R14 | done |
-| T9 | Local release gate, consistency, docs/system and CLAUDE.md | T1–T8, T6b, owner OQ 2, 3 | R1 (files), R5–R9, R11–R14 (local part) | todo |
+| T9 | Local release gate, consistency, docs/system and CLAUDE.md | T1–T8, T6b, owner OQ 2, 3 | R1 (files), R5–R9, R11–R14 (local part) | done (stored-cart issue → T9c) |
 | T9c | Uninstall removes the plugin's extensions from stored carts | T9, owner decision | R12 | todo |
 | T10 | History rewrite, verification, swap | T9, T9c, owner OQ 5, 7 | R1, R2, R3, R4 (local refs) | todo |
 | T11 | After the owner's force-push: public CI, tag gate, install from Packagist | T10 + owner publish steps | R1 (re-check), R4, R8, R10, R11, R15 | todo |
