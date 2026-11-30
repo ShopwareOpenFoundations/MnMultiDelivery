@@ -171,7 +171,7 @@ SwagCommercial is optional and not in CI. Before every release, in a test shop w
 
 ## 5. Publish (owner)
 
-Package `mnaczenski/multi-delivery`, repository `https://github.com/ShopwareCommunityProjects/MnMultiDelivery` (public, default branch `main`). Before the rewrite the remote holds `main` at `f518859acd65a770f7e603cdb9109bab6d2fb3db` and the tags `v1.0.0`, `v1.1.0`, `v1.2.0`, `v1.4.0` (recorded in `"$B/remote-refs.txt"`). Steps 1–9 replace that history with the cleaned one; steps 10–12 release 2.0.0. Run all steps in one shell that starts with:
+Package `mnaczenski/multi-delivery`, repository `https://github.com/ShopwareCommunityProjects/MnMultiDelivery` (public, default branch `main`). Before the rewrite the remote holds `main` at `f518859acd65a770f7e603cdb9109bab6d2fb3db` and the tags `v1.0.0`, `v1.1.0`, `v1.2.0`, `v1.4.0` (recorded in `"$B/remote-refs.txt"`). Steps 1–9 replace that history with the cleaned one; steps 10–12 release 2.0.0; step 13 protects `main` and the release tags. Run all steps in one shell that starts with:
 
 ```sh
 B=~/Backups/MnMultiDelivery-pre-rewrite-<date>   # path from evidence/rewrite.md
@@ -179,7 +179,10 @@ R=ShopwareCommunityProjects/MnMultiDelivery
 ```
 
 1. **Remote unchanged:** `git ls-remote git@github.com:ShopwareCommunityProjects/MnMultiDelivery.git` equals `"$B/remote-refs.txt"` (same `main` id, same four `v*` tags, nothing else). Otherwise stop: someone pushed after the backup.
-2. **Settings:** *Settings → Actions → General*: actions allowed; *Settings → Code security*: **private vulnerability reporting** on (`SECURITY.md` points to it) — *pending owner decision on the security channel* (the organisation's guidance routes security reports to Shopware's security form; this step changes if that channel is chosen); the organisation allows force-pushes to `main` and tag deletion (no branch protection or ruleset blocks it).
+2. **Settings** (organisation admin or repository admin):
+   - *Settings → Actions → General*: actions allowed; the workflow uses third-party actions pinned to commits (see `.github/workflows/tests.yml`), so "Allow all actions" or an allow list containing them. Workflow permissions "read" are enough.
+   - *Settings → Code security*: private vulnerability reporting is **not used** (owner decision 2026-11-30): `SECURITY.md` sends reports to Shopware's security reporting form, as the organisation's guidance says. Leave it disabled so there's only one channel.
+   - The organisation allows force-pushes to `main` and tag deletion: no branch protection or ruleset may block steps 5 and 6. Protection for `main` and the release tags comes last (step 13).
 3. **Gate before the push:** section 1 rows R1–R3, R7 and R9 hold on the local repository (`check-terms.py files`, `history`, `objects`, `idents` all exit 0; `verify-rewrite.py` passed in the rewrite); R5/R6 passed in the local full-suite run (T9's `specs/public-stable-release/verification.md`); the CI proof follows in step 10.
 4. **Remote:** `git remote add origin git@github.com:ShopwareCommunityProjects/MnMultiDelivery.git` (the swap left the repository without one).
 5. **Force-push `main`**, only if the remote still has the recorded id:
@@ -222,3 +225,14 @@ R=ShopwareCommunityProjects/MnMultiDelivery
     git push origin 2.0.0
     ```
     `false` (no run, a run still in progress, or any run not successful) means no tag. Both checks must exit 0 before the push; otherwise `git tag -d 2.0.0`. The workflow's tag check (tag = `composer.json` version, changelog entry present) must pass for the tag run, and <https://packagist.org/packages/mnaczenski/multi-delivery> shows `2.0.0` (after the hook; otherwise *Update* on the package page). Then hand over for the final checks: install from Packagist in a fresh Shopware 6.7 shop following only the README, and confirm remote refs, package and tag (R4, R11, R15).
+13. **Protection rules** (owner, in the GitHub UI; agents never change GitHub settings): only after the rewrite's force-push (step 5) and the old-tag deletion (step 6), once 2.0.0 is published and CI is green, create two rulesets under *Settings → Rules → Rulesets* (available for public repositories on the organisation's free plan), both *Enforcement status: Active*, bypass list empty:
+    - **Branch ruleset** `main`: target the default branch (`main`); rules *Restrict deletions* and *Block force pushes*. No required reviews or pull requests (single maintainer, who pushes to `main` directly). Optional later, once CI has been green in the organisation: *Require status checks to pass* with the `tests.yml` jobs, for merging pull requests.
+    - **Tag ruleset** `release tags`: target tags, include the pattern `[0-9]*.[0-9]*.[0-9]*` (the `1.0.0` style tags the workflow's tag trigger runs on); rules *Restrict deletions* and *Restrict updates* (a published version tag never moves; Packagist and Composer lock files rely on it). Creating new tags stays allowed.
+
+    Verify (read-only):
+    ```sh
+    gh api repos/$R/rulesets --jq '.[] | {id, name, target, enforcement}'          # two rulesets, both "active"
+    gh api repos/$R/rulesets/<id> --jq '{target, conditions, rules: [.rules[].type]}'  # per ruleset: pattern and rules
+    gh api repos/$R/rules/branches/main --jq '[.[].type]'                          # contains "deletion" and "non_fast_forward"
+    ```
+    The tag ruleset shows `target: "tag"`, the include pattern `refs/tags/[0-9]*.[0-9]*.[0-9]*` and the rules `deletion` and `update`.

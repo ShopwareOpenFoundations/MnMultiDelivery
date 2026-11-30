@@ -248,7 +248,7 @@ Test coverage and verification:
 
 - **Support:** best effort, no guaranteed response time. Questions and bugs: [GitHub issues](https://github.com/ShopwareCommunityProjects/MnMultiDelivery/issues). Security problems: never in an issue; report them privately as described in [SECURITY.md](SECURITY.md).
 - **Versioning:** [semantic versioning](https://semver.org) for the public API listed in the [compatibility policy](docs/compatibility.md). From 2.0.0 the public API only changes incompatibly in a new major version, and what will be removed is deprecated in a minor version before. Everything not listed there is internal and may change in any version.
-- **Support period:** 2.x receives bug and security fixes for 12 months after 3.0.0 is released. 1.x receives no fixes; update to 2.x.
+- **Support period:** 2.x receives bug and security fixes for 12 months after 3.0.0 is released, on a best-effort basis (no guarantee that a problem is fixed, nor when). 1.x receives no fixes; update to 2.x.
 - **Shopware versions:** 6.7.14 and newer 6.7 releases; tested in CI on 6.7.14.0 and the newest released 6.7. Raising the minimum Shopware version is announced in the changelog.
 - **Data:** what the plugin stores and what uninstalling deletes: [Data and privacy](docs/data-and-privacy.md).
 - **Contributing:** see [CONTRIBUTING.md](CONTRIBUTING.md).
