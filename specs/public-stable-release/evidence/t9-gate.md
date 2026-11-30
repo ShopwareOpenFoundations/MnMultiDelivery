@@ -83,3 +83,31 @@ A customer cart split on the confirm page (stored in the `cart` table, uncompres
 The 500 is a `TypeError`: `Struct::getExtension(): Return value must be of type ?Struct, __PHP_Incomplete_Class returned` (`ExtendableTrait.php:53`), from Shopware's `StructEncoder::encodeExtensions()` called by `StoreApiResponseListener::encodeResponse()`: the cart unserializes with the plan as `__PHP_Incomplete_Class`, the cart calculation works (the storefront renders it), and the Store API's JSON encoding of the cart's extensions fails. Every Store API route returning that cart fails for that customer until the cart is ordered through the storefront, deleted, or expires (Shopware's cart lifetime, 120 days by default); a storefront visit re-saves the cart with the incomplete object, it doesn't heal it.
 
 Deactivating a Composer install (code still autoloadable from `vendor/`) doesn't trigger it (200). Not checked: deactivating or uninstalling a copied install in `custom/plugins` without removing it (Shopware registers the autoloading of a plugin in `custom/plugins` only while it is active, so the same 500 is expected there; inferred, not observed). The cause is Shopware's encoder and applies to any plugin that stores an object of its own in the cart; the plugin can't run code after it is removed. Handed to the orchestrator for an owner decision (fix in the plugin, e.g. remove the extension from stored carts on uninstall or store it as a core struct; document it in the README and the data page; or report to Shopware).
+
+## Continued after the orchestrator's go-ahead (stored-cart issue left open with the owner)
+
+### Static legs after the DataPageTest fix (throwaway `php:8.2-cli`, `zend.assertions => 1`)
+
+| Leg | PHPStan | Unit | Skip check (`--min-tests 131`) |
+|---|---|---|---|
+| lowest: `shopware/core` 6.7.14.0, PHPStan 2.1.0 | no errors | OK, 131 tests, 8 skipped (parity) | exit 0 |
+| highest: `shopware/core` 6.7.16.2, PHPStan 2.3.7 | no errors | OK, 131 tests, 8 skipped | exit 0 |
+
+actionlint 1.7.12 (`--network none`, workflow on stdin) on `tests.yml` with the floors 131 (unit) and 21 (integration): exit 0, no findings.
+
+### SwagCommercial check (ADR-0008, RELEASING.md section 4)
+
+Throwaway `dockware/shopware:6.7.16.0` (no published ports, removed afterwards). The Shopware package token came from an env file outside the repository through `docker run --env-file`; inside, `COMPOSER_AUTH` was built from the environment by a script (never on a command line, never printed, no `auth.json` written). `composer config repositories.shopware-packages composer https://packages.shopware.com`, `composer require store.shopware.com/swagcommercial`: resolved **SwagCommercial 7.16.0** (requires `shopware/core >=6.7.16.0 <6.8`), installed and activated. Plugin (working tree) and example plugin installed as in CI; seed.
+
+| Check | Result |
+|---|---|
+| `--testsuite unit --filter WarehouseStrategyParityTest` | runs (not skipped): OK, 8 tests |
+| Unit suite, `zend.assertions=1` | OK, 131 tests, 348 assertions, **no skips** |
+| Integration suite, APP_ENV test and dev, Commercial active | OK, 21 tests, 2919 assertions each |
+| Scratch test (container copy only, not committed): Commercial's markers | `QuoteToCartConverter::ORIGINAL_QUOTE_ID` = `originalQuoteId`, `SubscriptionContextStruct::SUBSCRIPTION_EXTENSION` = `subscription` (the names `SplitGuard` checks) |
+| same: cart of `MD-CI-FEW` × 4, plan on, availability rule | 2 deliveries (control) |
+| same cart with the quote extension exactly as `QuoteToCartConverter` adds it (`IdStruct`) | 1 delivery (not split) |
+| same cart with a context carrying Commercial's `SubscriptionContextStruct` | 1 delivery (not split) |
+| Break: `SplitGuard`'s quote check disabled (container copy, restored) | the quote test fails, the others pass |
+
+README *Known limitations* names the checked versions (Shopware 6.7.16.0, SwagCommercial 7.16.0).
