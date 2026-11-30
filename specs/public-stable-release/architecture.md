@@ -231,6 +231,8 @@ Owner decisions, each with a proposal. Which task each blocks is noted in tasks.
 
 **Repository move (2026-11-30, before the build):** the owner moved the repository to `github.com/ShopwareCommunityProjects/MnMultiDelivery` (public, Actions allowed with all actions, no branch protection). All URLs in this plan were updated to it. The owner updates the local `origin`; the force-push in T10's publish steps goes to the organisation repository, so the owner checks that the organisation allows force-pushes to `main` and tag deletion. Package name unchanged (`mnaczenski/multi-delivery`) unless the owner decides otherwise.
 
+**Owner decisions during the build (2026-11-30):** (1) screenshots and demo video keep the live shop's name and theme as an accepted R1 exception, unchanged in history — the rewrite does not touch `docs/images/` or `docs/video/`; (2) API review P1 (`remove-group` for non-manual ids) is fixed in T7.
+
 Corrections to docs/system and other docs (applied by T9 before the rewrite; terms are removed by the rewrite):
 - `docs/system/overview.md`: version "1.3.0" (is 1.4.0, becomes 2.0.0), package name, CI "6.7.14, 6.7.16 and trunk" (becomes resolved newest), commit count "10", committed-builds statement (Open question 1), compatibility "best effort" (ADR-0014).
 - `docs/system/modules/tests-ci.md`: "no command below was run" vs. the later verified section; `phpunit.phar` and missing `bin/build-*.sh` notes (they are the shop's scripts); new tests, seed, CI jobs.
