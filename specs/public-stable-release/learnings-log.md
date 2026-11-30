@@ -12,3 +12,6 @@ Raw log written during /build. Reviewed by /retro. Not read by other features.
 | 2026-11-30 | T7 | reviewer [LEARNING] | When a doc marks one layer internal (controller/response), check it doesn't also cover identifiers another section promises (route names used in templates). |
 | 2026-11-30 | T7 | reviewer [LEARNING] | Put input guards in the public model method itself, not only in the service, and check every caller for behaviour it relied on. |
 | 2026-11-30 | T7 | second review round | Round 2 for contradictions in the binding promise (route names, schema minimum) and the import regex; plus P1. |
+| 2026-11-30 | T3 | reviewer [LEARNING] | A scope check in a history-rewrite verifier must cover every commit, not only the tip: a rule can rewrite content a later commit removes. (The sibling's finished rewrite was re-checked commit by commit: clean.) |
+| 2026-11-30 | T3 | implementer [LEARNING] | Text scanners can't see pixels: screenshots/video from a local test shop named after the live shop carry the name. Screenshot shops should be neutrally named. |
+| 2026-11-30 | T3 | second review round | Verifier history-paths gap, R1 image exception, publish-step shell variables, tag objects, Packagist org access. |

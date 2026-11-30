@@ -12,7 +12,7 @@ Owner answers needed before start (architecture.md, Open questions): 8, 11 (T1);
 |---|---|---|---|---|
 | T1 | Foundation: git identity, package metadata, version 2.0.0, example, export rules, changelog stub | owner OQ 8, 11 | R2, R8, R11 | done |
 | T2 | Integration-test foundation: idempotent seed, Store API and order helpers | – | R5, R6 | done |
-| T3 | Release tooling: term list, scanner, rewrite verifier, binary check, RELEASING.md | owner OQ 6 | R1, R2, R3, R4, R10, R15 | todo |
+| T3 | Release tooling: term list, scanner, rewrite verifier, binary check, RELEASING.md | owner OQ 6 | R1, R2, R3, R4, R10, R15 | done |
 | T4 | CI for the public repository and builds in sync | T1, owner OQ 1, 2 | R8, R10, R11 | todo |
 | T5 | Store API integration tests | T2, T7 | R5 | todo |
 | T6 | Separate-order placement integration tests | T2 | R6 | todo |
@@ -141,6 +141,7 @@ Cross-task conventions: **package name, version and repository URLs** owned by T
   - Consistency: package name and URLs everywhere; tag naming in RELEASING.md and workflow; supported range and CI wording in README, compatibility.md, CHANGELOG, `tests.yml`; 12-month period in README and compatibility.md; each R7 limitation, R11 topic and R13 item present (checklist in verification.md); `api-review.md` covers every public item.
   - docs/system corrections from architecture.md applied; CLAUDE.md Commands (tests, seed variables, CI matrix, builds and hash, release tools) and the convention "never write the live shop's references; check with `tests/release/check-terms.py`".
   - `check-terms.py files` finds only the known pre-rewrite lines (7 files from `f518859`, no new file, nothing in this feature's files); `inventory` saved for T10 (categories only).
+  - Handoffs added by the orchestrator from the T4 and T7 reviews: raise the integration `--min-tests` floor in `.github/workflows/tests.yml` to the final count once T5/T6 landed (expected 18) and fix its comment; run `php tests/ci/check-builds.php` in the final gate (any change under `src/Resources/app/{administration,storefront}/src` needs a rebuild and `--write`); run the seed and the full integration suite with `APP_ENV=test` and the example plugin active in a throwaway shop on the lowest supported version 6.7.14.0, or record why no image exists; update compatibility.md's separate-order context-keys row after T6 and the docs/system descriptions of `remove-group` (P1, api-review.md part F).
 
 ## T10: History rewrite, verification, swap
 - Goal: `main` and its tags are free of the live shop's references and the machine address, identical otherwise, tags renamed, with a restorable backup.
