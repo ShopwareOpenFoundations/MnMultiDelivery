@@ -6,7 +6,7 @@ Lets customers split one order into several deliveries on the checkout confirm p
 
 *[Watch the demo](docs/video/multi-delivery-demo.mp4) (51 seconds): a customer adds a second delivery, moves two items into it and sends it to another address. Every change applies without reloading the page.*
 
-**Contents:** [Features](#features) · [Requirements](#requirements) · [Installation](#installation) · [Configuration](#configuration) · [Order confirmation mail](#order-confirmation-mail) · [Rule Builder](#rule-builder) · [Store API](#store-api) · [How it works](#how-it-works) · [Limitations](#limitations) · [Extending](#extending) · [Development](#development) · [Changelog](CHANGELOG.md) · [Compatibility policy](docs/compatibility.md)
+**Contents:** [Features](#features) · [Requirements](#requirements) · [Installation](#installation) · [Updating](#updating) · [Uninstalling](#uninstalling) · [Configuration](#configuration) · [Order confirmation mail](#order-confirmation-mail) · [Rule Builder](#rule-builder) · [Store API](#store-api) · [How it works](#how-it-works) · [Known limitations](#known-limitations) · [Support and versions](#support-and-versions) · [Extending](#extending) · [Development](#development) · [Changelog](CHANGELOG.md) · [Compatibility policy](docs/compatibility.md) · [Data and privacy](docs/data-and-privacy.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 ## Features
 
@@ -32,28 +32,79 @@ Lets customers split one order into several deliveries on the checkout confirm p
   - B2B order approval pages show the planned deliveries.
 - **Store API** for headless clients, with an OpenAPI schema.
 - **Rule Builder condition** *Number of deliveries*, so shipping prices, promotions, payment methods and flows can react to a split.
-- **Built to be extended**: events, tagged services, decoratable services and Twig blocks, covered by a [compatibility policy](docs/compatibility.md). See [Extending](#extending) and the [example project plugin](examples/MnMultiDeliveryExample).
+- **Built to be extended**: events, tagged services, decoratable services and Twig blocks, covered by a binding [compatibility policy](docs/compatibility.md). See [Extending](#extending) and the [example project plugin](examples/MnMultiDeliveryExample).
 
 ## Requirements
 
-- Shopware 6.7.14 or newer 6.7 releases (tested in CI with 6.7.14, 6.7.16 and the next minor), PHP 8.2 or newer
-- Optional: SwagCommercial with Multi-Warehouse for the warehouse rule
+- Shopware 6.7.14 and newer 6.7 releases, installed with Composer (a Composer-based project such as Shopware's production template); PHP 8.2 or newer. Tested in CI on 6.7.14.0 and the newest released 6.7, resolved on every run; trunk as an early warning.
+- Optional: SwagCommercial with Multi-Warehouse for the warehouse rule (see [Known limitations](#known-limitations))
 
 ## Installation
 
+The plugin is installed with Composer as `mnaczenski/multi-delivery`. Its administration and storefront builds are part of the package, so you don't need Node or Shopware's build scripts. Run the commands in the shop's root directory.
+
+1. Add the package:
+
+   ```bash
+   composer require mnaczenski/multi-delivery
+   ```
+
+2. Install and activate the plugin, then compile the theme (the planner's styles and script) and clear the cache:
+
+   ```bash
+   bin/console plugin:refresh
+   bin/console plugin:install --activate MnMultiDelivery
+   bin/console theme:compile
+   bin/console cache:clear
+   ```
+
+   Activating (and later `plugin:update`) copies the plugin's files to `public/bundles`, so no separate `assets:install` is needed. You can also install and activate the plugin in the administration (*Extensions › My extensions*) after `plugin:refresh`; run `theme:compile` and `cache:clear` afterwards.
+
+3. **Turn it on per sales channel:** in the plugin's settings, switch on *Let customers split their order* for each sales channel that should offer it (it is off by default), and review the other settings (see [Configuration](#configuration)).
+
+2.0.0 is the first version available through Composer; Packagist doesn't list 1.x (it was never published under this package name).
+
+## Updating
+
+1. Read the [changelog](CHANGELOG.md): its *Upgrade* notes name anything a version needs beyond these steps.
+2. Update the package and the plugin, compile the theme and clear the cache:
+
+   ```bash
+   composer update mnaczenski/multi-delivery
+   bin/console plugin:update MnMultiDelivery
+   bin/console theme:compile
+   bin/console cache:clear
+   ```
+
+Within 2.x, updates don't break the public API (see [Support and versions](#support-and-versions)).
+
+**Switching from a copied or cloned install** (1.x in `custom/plugins/MnMultiDelivery`): the technical name `MnMultiDelivery` stays, so settings and order data are kept.
+
+1. If your project's `composer.json` requires the plugin as `mn/multi-delivery` (from a path or VCS repository), run `composer remove mn/multi-delivery`. Then delete the directory `custom/plugins/MnMultiDelivery` if it is still there.
+2. Then:
+
+   ```bash
+   composer require mnaczenski/multi-delivery
+   bin/console plugin:refresh
+   bin/console plugin:update MnMultiDelivery
+   bin/console theme:compile
+   bin/console cache:clear
+   ```
+
+## Uninstalling
+
 ```bash
-# copy or clone into custom/plugins/MnMultiDelivery
-bin/console plugin:refresh
-bin/console plugin:install --activate MnMultiDelivery
-bin/console theme:compile        # storefront styles
+bin/console plugin:uninstall MnMultiDelivery   # add --keep-user-data to keep the settings and custom field sets
+composer remove mnaczenski/multi-delivery
+bin/console theme:compile
 bin/console cache:clear
 ```
 
-Then turn on **Multi Delivery** in the plugin settings for each sales channel that should offer it.
-
-The storefront JavaScript (`src/Resources/app/storefront/dist`) and the administration (`src/Resources/public`) ship prebuilt. Run Shopware's `bin/build-storefront.sh` or `bin/build-administration.sh` (in the shop root, with the plugin active; Node needed) only after changing their sources.
+Without `--keep-user-data` (or the administration's option to keep the data), the settings of every sales channel and the two custom field sets (*Multi Delivery* and *Multi Delivery – orders placed together*) are deleted. In both cases the values already written on orders, the addresses customers saved in the planner, *Number of deliveries* conditions in your rules and delivery notes stay. Remove the condition from your rules before uninstalling: Shopware marks a rule with a condition it no longer knows as invalid. Details: [Data and privacy: Uninstalling](docs/data-and-privacy.md#uninstalling).
 
 ## Configuration
+
+In the administration under *Extensions › My extensions*, *Multi Delivery*, *Configure*. Every setting can be set for all sales channels or per sales channel. Setting keys: `MnMultiDelivery.config.<name>` (listed in [Data and privacy](docs/data-and-privacy.md#configuration)).
 
 | Setting | Default | Notes |
 |---|---|---|
@@ -113,7 +164,7 @@ The condition **Number of deliveries (Multi Delivery)** (`mnMultiDeliveryCount`)
 
 ## Store API
 
-All routes need a logged-in customer (guests included) and use the same logic as the storefront planner. They are part of Shopware's Store API reference (`/store-api/_info/openapi3.json`), which also describes every field.
+All routes need a logged-in customer (guests included; otherwise `403`) and use the same logic as the storefront planner. They are part of Shopware's Store API reference (`/store-api/_info/openapi3.json`), which also describes every field and what each action does with input it refuses.
 
 | Route | Body | Returns |
 |---|---|---|
@@ -147,8 +198,9 @@ All routes need a logged-in customer (guests included) and use the same logic as
 
 **Behavior**
 - Each delivery in the cart response carries `extensions.mnDeliveryGroup.groupId`.
-- `move` with `quantity` 0 moves the whole quantity.
-- Input that doesn't fit has no effect: an unknown rule, group or line item. Move quantities are capped at what the delivery holds.
+- `move` with `quantity` 0 (or without `quantity`) moves the whole quantity. The Store API names the target `toGroupId`; the storefront planner's form names it `groupId`.
+- **Refused input is not an error:** every action answers `200` with the recalculated cart and leaves the plan as it was: an unknown rule, a group the planner doesn't show, a sixth added delivery, an unknown line item or move target, and `remove-group` with an id that isn't a delivery the customer added (such as `main`). Some inputs are adjusted instead of refused: an `addressId` or `shippingMethodId` that isn't a 32-character lowercase hex id is stored as null (the cart's shipping address or method), `toggle` without `enabled` turns the plan off, and move quantities are capped at what the delivery holds. The full list per action: [compatibility policy, Store API](docs/compatibility.md#store-api).
+- `DeliveryPlanChangedEvent` is dispatched after every action, also after a refused one.
 - A delivery whose address can't be used (deleted, not the customer's, or rejected by the [address policies](#blocking-addresses-shipping-costs)) keeps the shipping address, and the cart gets the error `mn-multi-delivery-address-blocked`, which blocks the order until the customer picks another address. A delivery whose shipping method is unavailable (inactive, not assigned to the sales channel, deleted) ships with the main delivery's method, and the cart gets the warning `mn-multi-delivery-shipping-method-changed`. This follows Shopware's own behaviour for the order's address and shipping method. Both carry `delivery` (the number shown in the planner) and `groupId` in their parameters; the storefront shows them as the snippets `checkout.mn-multi-delivery-address-blocked` and `checkout.mn-multi-delivery-shipping-method-changed`.
 - When splitting is turned off for the sales channel, every change returns the unchanged cart.
 - An unknown action returns 404.
@@ -156,7 +208,7 @@ All routes need a logged-in customer (guests included) and use the same logic as
 
 ## How it works
 
-On every cart calculation, `SplitDeliveryProcessor` runs at priority −5050, after Shopware's `DeliveryProcessor` (−5000) has built and priced the single default delivery:
+On every cart calculation, `SplitDeliveryProcessor` (internal; its position is public API) runs at priority −5050, after Shopware's `DeliveryProcessor` (−5000) has built and priced the single default delivery:
 
 1. `SplitGuard` decides whether the cart may be split. It returns Shopware's single delivery when:
    - splitting is disabled or the cart is empty
@@ -171,11 +223,11 @@ On every cart calculation, `SplitDeliveryProcessor` runs at priority −5050, af
 6. `SplitDeliveriesBuiltEvent` is dispatched. With fewer than two deliveries left, Shopware's single delivery stays.
 7. `PromotionDeliveryProcessor` (−5100) applies shipping discounts to the final deliveries.
 
-With separate orders enabled, the address policy also accepts addresses in other countries. On the confirm page and in the Store API, `SeparateOrderSplitter` divides the calculated cart along its deliveries (every delivery abroad, or in the every-delivery mode every delivery but the main one, becomes a cart of its own) and `SeparateOrderCalculator` calculates each with a context for its address. When the order is placed, `SeparateOrderCartOrderRoute` (a decorator of Shopware's `CartOrderRoute`) checks the cart hash once, places the separate orders and then the main order through Shopware's own route, links them and dispatches `SeparateOrdersPlacedEvent`.
+With separate orders enabled, the address policy also accepts addresses in other countries. On the confirm page and in the Store API, the calculated cart is divided along its deliveries (every delivery abroad, or in the every-delivery mode every delivery but the main one, becomes a cart of its own), and each is calculated with a context for its address. When the order is placed, a decorator of Shopware's `CartOrderRoute` checks the cart hash once, places the separate orders and then the main order through Shopware's own route, links them and dispatches `SeparateOrdersPlacedEvent`. The classes doing this (`src/SeparateOrder`) are internal; extensions use the event, the custom field `mn_multi_delivery_orders` and the Store API fields.
 
 Shopware's `OrderConverter` writes one `order_delivery` per cart delivery. The primary delivery is the one with the highest shipping costs. The cart hash submitted with the order includes the delivery layout, so a plan changed in another tab is noticed like any other cart change.
 
-## Limitations
+## Known limitations
 
 - **Deliveries stay in the shipping country** unless separate orders are switched on (see [Deliveries to other countries](#deliveries-to-other-countries)). Shopware calculates taxes for one country per order, so a delivery to another country can't be part of the same order.
 - **Separate orders need a payment method without an online payment step**, because only the main order goes through the payment step.
@@ -186,9 +238,24 @@ Shopware's `OrderConverter` writes one `order_delivery` per cart delivery. The p
 - **The per-delivery delivery note** uses `DocumentOrderCriteriaEvent` and `DeliveryNoteOrdersEvent`, which Shopware plans to replace in 6.9.
 - **Translations**: German and English.
 
+Test coverage and verification:
+
+- **Not covered by automated tests:** the storefront controller behind the planner's forms, the planner's JavaScript (background updates; the plain forms work without it), the admin *Deliveries* tab and the warehouse rule (its comparison with SwagCommercial's allocation runs only by hand, see the next point). The Store API, the cart calculation and separate orders placed for real are covered by unit and integration tests.
+- **SwagCommercial compatibility is checked by hand, not in CI:** the warehouse rule and the detection of quotes and subscriptions are checked in a shop with SwagCommercial before each release. Last checked: not yet recorded for 2.0.0.
+- **Verified on the supported versions only:** CI tests Shopware 6.7.14.0 and the newest released 6.7 at the time of the run. The 6.7 releases in between are within the supported range but aren't tested one by one; Shopware 6.6 and 6.8 aren't supported.
+
+## Support and versions
+
+- **Support:** best effort, no guaranteed response time. Questions and bugs: [GitHub issues](https://github.com/ShopwareCommunityProjects/MnMultiDelivery/issues). Security problems: never in an issue; report them privately as described in [SECURITY.md](SECURITY.md).
+- **Versioning:** [semantic versioning](https://semver.org) for the public API listed in the [compatibility policy](docs/compatibility.md). From 2.0.0 the public API only changes incompatibly in a new major version, and what will be removed is deprecated in a minor version before. Everything not listed there is internal and may change in any version.
+- **Support period:** 2.x receives bug and security fixes for 12 months after 3.0.0 is released. 1.x receives no fixes; update to 2.x.
+- **Shopware versions:** 6.7.14 and newer 6.7 releases; tested in CI on 6.7.14.0 and the newest released 6.7. Raising the minimum Shopware version is announced in the changelog.
+- **Data:** what the plugin stores and what uninstalling deletes: [Data and privacy](docs/data-and-privacy.md).
+- **Contributing:** see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Extending
 
-Everything in this section is **public API**: it stays compatible within a major version (see the [compatibility policy](docs/compatibility.md)). Classes marked `@internal` can change in any release. Built-in implementations (the four rules, `SameCountryAddressPolicy`, `ExtraDeliveryCostPolicy`, `DeliveryPlanRoute`) can be replaced through their interface or service id, but the classes themselves may change.
+This section shows how to use the public API; the binding list of what is public, and the rules that come with it, is the [compatibility policy](docs/compatibility.md). Public API stays compatible within a major version; classes marked `@internal` can change in any release. Services such as `DeliveryPlanService`, `SplitGuard`, `SplitSettings` and `DeliveryAddressPolicies` are called, not subclassed: get them from the container (their constructors are internal). Built-in implementations (the four rules, `SameCountryAddressPolicy`, `ExtraDeliveryCostPolicy`, `DeliveryPlanRoute`) can be replaced through their interface or service id, but the classes themselves may change.
 
 The [example project plugin](examples/MnMultiDeliveryExample) shows several of these extension points working together: a splitting rule, a blocker, `DeliveryAllocationEvent`, `SplitOrderConvertedEvent` and a Twig block. The snippets below are taken from it, shortened.
 
@@ -199,6 +266,7 @@ The [example project plugin](examples/MnMultiDeliveryExample) shows several of t
 | change or cancel the built deliveries | `SplitDeliveriesBuiltEvent` |
 | forbid splitting for some carts | `SplitBlockerInterface`, tag `mn.multi_delivery.blocker` |
 | decide which addresses a delivery may use | `DeliveryAddressPolicyInterface`, tag `mn.multi_delivery.address_policy` |
+| check an address or a country against every address policy | `DeliveryAddressPolicies` (`isAllowed()`, `isCountryAllowed()`) |
 | price additional deliveries differently | decorate `ShippingCostPolicyInterface` |
 | react to the customer's changes | `DeliveryPlanChangedEvent` |
 | add data to the order deliveries | `SplitOrderConvertedEvent` |
@@ -257,11 +325,11 @@ Higher priorities are listed further up. Add the snippets. The *Rules customers 
 |---|---|---|
 | `DeliveryAllocationEvent` | in the cart calculation, after the rule and the customer's adjustments | `setAllocation()`, read `getRoots()`, `getStrategy()`, `getPlan()`, `getCart()` |
 | `SplitDeliveriesBuiltEvent` | after the deliveries are built and priced, before they replace Shopware's single delivery | change the deliveries in place, or `setDeliveries()`; fewer than two cancels the split |
-| `DeliveryPlanChangedEvent` | after the customer changed the plan (storefront or Store API) and the cart was recalculated | read `getAction()` (`ACTION_*`), `getPlan()`, `getCart()` |
+| `DeliveryPlanChangedEvent` | after every planner action (storefront or Store API) and the recalculation, also when the input was refused and the plan stayed as it was; not while Multi Delivery is switched off for the sales channel | read `getAction()` (`ACTION_*`), `getPlan()`, `getCart()` |
 | `SplitOrderConvertedEvent` | when a split cart becomes an order, after the group data was written to the order deliveries | `setConvertedCart()`, e.g. to add custom fields per delivery |
 | `SeparateOrdersPlacedEvent` | after a checkout placed separate orders for deliveries to other countries and linked them | read `getOrderGroupId()`, `getOrders()` (main order last). Exceptions are logged, not thrown: the orders are already placed |
 
-All events implement `ShopwareSalesChannelEvent`. The allocation and built events run on every cart calculation, so keep them fast.
+All events implement `ShopwareSalesChannelEvent`. The allocation and built events run on every cart calculation, so keep them fast. Event constructors are public (for unit tests of your listeners); subclassing events isn't covered.
 
 ```php
 /** Gift cards always ship with the first delivery, whatever the rule. */
@@ -305,7 +373,7 @@ Tag it with `mn.multi_delivery.blocker`. Blockers run after the built-in checks.
 $services->set(MyAddressPolicy::class)->decorate(SameCountryAddressPolicy::class);
 ```
 
-Read [Limitations](#limitations) before allowing other countries.
+Read [Known limitations](#known-limitations) before allowing other countries.
 
 **Shipping costs**: decorate `ShippingCostPolicyInterface`. `apply(DeliveryCollection $deliveries, SalesChannelContext $context)` runs after Shopware priced each delivery, so change the deliveries' shipping costs there:
 
@@ -386,6 +454,7 @@ In the plain-text version, end every text line with output (`{{ }}`), not a tag:
 - **Settings:** `MnMultiDelivery.config.countryMode` (`sameCountry`, `separateOrders`, `allSeparate`) and `MnMultiDelivery.config.separateOrderPaymentHandlers`, besides the settings in [Configuration](#configuration).
 - **Errors:** `MultiDeliveryException` (extends `CartException`) with `MN_MULTI_DELIVERY__SEPARATE_ORDER_PAYMENT` and `MN_MULTI_DELIVERY__SEPARATE_ORDER_INVALID`; the storefront shows the snippets `error.<code>`.
 - **Snippets:** `mnMultiDelivery.*` (storefront and mail, separate orders under `mnMultiDelivery.separate.*`), `mn-multi-delivery.*` (administration, the settings explanation under `mn-multi-delivery.countryMode.*`).
+- Everything the plugin stores, with purpose, retention and consent: [Data and privacy](docs/data-and-privacy.md).
 
 #### Delivery groups
 
@@ -398,35 +467,20 @@ In the plain-text version, end every text line with output (`{{ }}`), not a tag:
 
 ## Development
 
-```bash
-# without a shop: Shopware and the dev tools from Composer
-composer install
-composer test                               # unit tests
-composer phpstan                            # PHPStan, level 8
+How to set up a development shop, run the tests, follow the test-shop rules and submit changes: [CONTRIBUTING.md](CONTRIBUTING.md). The tests need Shopware's classes: `tests/bootstrap.php` uses `SHOPWARE_DIR`, then the shop the plugin sits in (`custom/plugins/MnMultiDelivery`), then the plugin's own `vendor/` (`composer install`, as in CI).
 
-# unit tests from the plugin directory inside a Shopware installation (no database needed)
-../../../vendor/bin/phpunit --testsuite unit   # or from anywhere: SHOPWARE_DIR=/path/to/shop /path/to/shop/vendor/bin/phpunit --testsuite unit
+| What | Command |
+|---|---|
+| Unit tests | `composer test`, or in a shop: `SHOPWARE_DIR=<shop root> <shop root>/vendor/bin/phpunit --testsuite unit` |
+| PHPStan (level 8, includes the example plugin) | `composer phpstan` |
+| Integration tests | plugin installed and active in a test shop; `php tests/ci/seed.php <shop root> > env`, export the printed variables, then from `custom/plugins/MnMultiDelivery`: `../../../vendor/bin/phpunit --testsuite integration` |
+| Administration override check | `php tests/ci/check-admin-overrides.php <shop root>/vendor/shopware/administration/Resources/app/administration/src` |
+| Builds match their sources | `php tests/ci/check-builds.php` |
 
-# integration tests against the installation, with the plugin active
-# (tests/ci/seed.php <shop root> creates test data and prints the two variables)
-MN_MULTI_DELIVERY_SALES_CHANNEL_ID=<storefront id> MN_MULTI_DELIVERY_CUSTOMER_ID=<customer id> \
-    ../../../vendor/bin/phpunit --testsuite integration
-```
+The unit tests cover the rules, the plan, the guard and blockers, the processor with its events and policies, shipping costs, adjustments and moves, the Rule Builder condition, the mail block, the cart hash, separate orders, the example plugin, the data page, and allocation parity with SwagCommercial (skipped without Commercial). The integration tests run against a real shop: they calculate carts, call every Store API action and place separate orders for real. They depend only on the data the seed creates, change settings and place orders, and remove what they wrote, so run them only in a test shop.
 
-The unit suite covers:
-- the rules, the plan, the guard and blockers
-- the processor with its events and policies
-- shipping costs, adjustments and moves
-- the Rule Builder condition
-- the mail block, including template overrides
-- the cart hash
-- the example plugin
-- allocation parity with SwagCommercial (skipped when Commercial is missing)
-
-The integration tests calculate real carts and convert one into an order payload. They write nothing: carts stay in memory, the order is not persisted, and settings are overridden in the test process only. Without the variables they are skipped.
-
-After changing the storefront JavaScript or the administration, run Shopware's `bin/build-storefront.sh` or `bin/build-administration.sh` in the shop root (plugin active, Node needed) and commit the built files.
+**Builds:** the administration (`src/Resources/public/administration`) and storefront (`src/Resources/app/storefront/dist`) builds are committed, so a Composer install needs no Node. After changing their sources, rebuild them in a shop (`SHOPWARE_ADMIN_BUILD_ONLY_EXTENSIONS=1 bin/build-administration.sh`, `bin/build-storefront.sh`), copy the builds into the plugin and record the source hash with `php tests/ci/check-builds.php --write`; CI fails when sources and recorded hash differ. Details in [CONTRIBUTING.md](CONTRIBUTING.md#builds).
 
 ## License
 
-MIT
+MIT, see [LICENSE](LICENSE).
