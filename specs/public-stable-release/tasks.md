@@ -20,7 +20,8 @@ Owner answers needed before start (architecture.md, Open questions): 8, 11 (T1);
 | T7 | Public API review and the 2.0.0 promise | T1 | R9, R14 | done |
 | T8 | Docs for outsiders: README, data page, SECURITY, CONTRIBUTING | T1, T7, owner OQ 1, 3, 12 | R7, R11, R12, R13, R14 | done |
 | T9 | Local release gate, consistency, docs/system and CLAUDE.md | T1–T8, T6b, owner OQ 2, 3 | R1 (files), R5–R9, R11–R14 (local part) | todo |
-| T10 | History rewrite, verification, swap | T9, owner OQ 5, 7 | R1, R2, R3, R4 (local refs) | todo |
+| T9c | Uninstall removes the plugin's extensions from stored carts | T9, owner decision | R12 | todo |
+| T10 | History rewrite, verification, swap | T9, T9c, owner OQ 5, 7 | R1, R2, R3, R4 (local refs) | todo |
 | T11 | After the owner's force-push: public CI, tag gate, install from Packagist | T10 + owner publish steps | R1 (re-check), R4, R8, R10, R11, R15 | todo |
 
 Waves: **W1** T1, T2, T3 (T2 holds the shop lock for its runs) · **W2** T4 (after T1; shop lock for the rebuild), T6, T7 · **W3** T5, T8 · **W4** T9 (exclusive shop slot) · **W5** T10 (exclusive repository: no other agent working) · **W6** T11 (owner pushes first).
@@ -181,4 +182,16 @@ Cross-task conventions: **package name, version and repository URLs** owned by T
   - No other behaviour change; no public API change (or named in the changelog if unavoidable).
   - Full integration suite (with the example plugin active, as CI), unit suite and PHPStan level 8 green under APP_ENV=dev and test.
   - Changelog "Fixed" line; evidence written.
+
+## T9c: Uninstall removes the plugin's extensions from stored carts (added during build, owner decision 2026-11-30)
+- Goal: After the plugin is uninstalled and its code removed, no stored cart breaks Store API cart responses. Today a stored cart holding `mnDeliveryPlan` (class `Mn\MultiDelivery\Cart\DeliveryPlan`, any other plugin class found too) makes `GET /store-api/checkout/cart` and `POST …/cart/line-item` answer 500 (`StructEncoder::encodeExtensions()` → `__PHP_Incomplete_Class`) until the cart is ordered, deleted or expires (T9 evidence `t9-gate.md`).
+- Owns files: `src/MnMultiDelivery.php` (uninstall), a new internal cleaner class under `src/` and its service wiring if needed, unit/integration tests for it, `docs/data-and-privacy.md` and `README.md` (uninstall paragraphs only), `CHANGELOG.md` (one "Fixed" line in 2.0.0), `specs/public-stable-release/evidence/t9c-carts.md`.
+- Depends on: T9 (its doc edits must be committed first).
+- Requirements: R12.
+- Done when:
+  - Uninstall (with and without keeping data) removes the plugin's cart extensions from every stored cart in batches (compressed and uncompressed payloads; carts of every sales channel), leaving the rest of each cart intact; carts that can't be read are skipped and logged, never fail the uninstall.
+  - Observed in a throwaway shop: split cart → uninstall (both variants) → `composer remove` / plugin removed → Store API cart for that customer answers 200 and still holds its line items; break run without the cleanup reproduces the 500.
+  - Whether deactivation alone of a copied install (custom/plugins) also breaks is checked and documented (fix only if within the same mechanism; otherwise documented as a limitation).
+  - Data page and README state what uninstall does to carts (planned split removed, items kept).
+  - Unit, integration (with the example plugin), PHPStan both legs green; no public API change.
 
