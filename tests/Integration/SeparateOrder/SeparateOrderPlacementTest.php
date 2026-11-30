@@ -40,6 +40,13 @@ use Shopware\Core\System\SalesChannel\SalesChannelContext;
  * listener, recognised by the customer's context token: the main cart itself
  * has a throwaway token, and each separate order has a context of its own.
  * The main order is therefore never written.
+ *
+ * Every test checks that the customer's own context token still resolves to
+ * the customer with the same payment and shipping method afterwards (Shopware
+ * saves each separate order's context, which moves the customer's stored
+ * context; see SeparateOrderContextFactory), and tearDown that no stored
+ * context of the seed customer is left under another token. The guest cases
+ * mark the seed customer as a guest for the test (restored in tearDown).
  */
 class SeparateOrderPlacementTest extends IntegrationTestCase
 {
@@ -48,6 +55,9 @@ class SeparateOrderPlacementTest extends IntegrationTestCase
 
     /** Highest order auto increment before the test placed anything. */
     private int $ordersBefore = 0;
+
+    /** The seed customer's guest flag before asGuest(), restored in tearDown (null: not changed). */
+    private ?int $guestBefore = null;
 
     protected function tearDown(): void
     {
@@ -58,18 +68,38 @@ class SeparateOrderPlacementTest extends IntegrationTestCase
             $failure = $e;
         }
 
-        // Shopware's CartOrderEventSubscriber saves the context of every placed order. A separate
-        // order's context carries the customer, and the persister keeps one row per customer and
-        // sales channel, so the customer's row moves to the separate order's (never used) token.
-        // The main order moves it back; after a failure it stays there, out of the helpers' reach.
         $salesChannelId = getenv('MN_MULTI_DELIVERY_SALES_CHANNEL_ID');
         $customerId = getenv('MN_MULTI_DELIVERY_CUSTOMER_ID');
-        if (\is_string($salesChannelId) && $salesChannelId !== '' && \is_string($customerId) && $customerId !== '') {
+        if (\is_string($customerId) && $customerId !== '' && $this->guestBefore !== null) {
             try {
                 static::service(Connection::class)->executeStatement(
-                    'DELETE FROM sales_channel_api_context WHERE customer_id = UNHEX(:customer) AND sales_channel_id = UNHEX(:channel)',
-                    ['customer' => $customerId, 'channel' => $salesChannelId],
+                    'UPDATE customer SET guest = :guest WHERE id = UNHEX(:customer)',
+                    ['guest' => $this->guestBefore, 'customer' => $customerId],
                 );
+                $this->guestBefore = null;
+            } catch (\Throwable $e) {
+                $failure ??= $e;
+            }
+        }
+
+        // The parent deleted the stored context of the test's own token. A stored context of the seed
+        // customer under any other token (a separate order's) means the customer was logged out.
+        if (\is_string($salesChannelId) && $salesChannelId !== '' && \is_string($customerId) && $customerId !== '') {
+            try {
+                $connection = static::service(Connection::class);
+                $params = ['customer' => $customerId, 'channel' => $salesChannelId];
+                $left = (int) $connection->fetchOne(
+                    'SELECT COUNT(*) FROM sales_channel_api_context WHERE customer_id = UNHEX(:customer) AND sales_channel_id = UNHEX(:channel)',
+                    $params,
+                );
+                if ($left > 0) {
+                    // removed first, so a failure here leaves the shop clean
+                    $connection->executeStatement(
+                        'DELETE FROM sales_channel_api_context WHERE customer_id = UNHEX(:customer) AND sales_channel_id = UNHEX(:channel)',
+                        $params,
+                    );
+                }
+                static::assertSame(0, $left, 'no stored context of the customer is left under another token');
             } catch (\Throwable $e) {
                 $failure ??= $e;
             }
@@ -80,11 +110,22 @@ class SeparateOrderPlacementTest extends IntegrationTestCase
         }
     }
 
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function customerKinds(): iterable
+    {
+        yield 'customer' => [false];
+        yield 'guest' => [true];
+    }
+
     public function testDeliveriesToTwoCountriesBecomeOneOrderPerCountryWithItsTaxes(): void
     {
         $customerId = static::env('MN_MULTI_DELIVERY_CUSTOMER_ID');
         $context = $this->checkoutContext($customerId);
         $cart = $this->splitCart($context);
+        $selection = $this->selection($context->getToken());
+        $stored = $this->storedPayload($context->getToken());
 
         $events = [];
         $listener = static function (SeparateOrdersPlacedEvent $event) use (&$events): void {
@@ -132,13 +173,59 @@ class SeparateOrderPlacementTest extends IntegrationTestCase
         static::assertCount(1, $events, 'SeparateOrdersPlacedEvent once');
         $eventOrders = array_map(static fn (OrderEntity $order): string => $order->getId(), $events[0]->getOrders());
         static::assertSame([$separate->getId(), $main->getId()], $eventOrders, 'the main order last');
+
+        static::assertSame($selection, $this->selection($context->getToken()), 'the customer\'s token still resolves to the customer, same selection');
+        static::assertSame($this->withoutAddresses($stored), $this->storedPayload($context->getToken()), 'the stored context, addresses reset as after any order');
     }
 
-    public function testAFailingMainOrderCancelsThePlacedSeparateOrderAndItsPayment(): void
+    #[\PHPUnit\Framework\Attributes\DataProvider('customerKinds')]
+    public function testEverythingAbroadKeepsTheCustomerLoggedIn(bool $guest): void
     {
         $customerId = static::env('MN_MULTI_DELIVERY_CUSTOMER_ID');
+        if ($guest) {
+            $this->asGuest($customerId);
+        }
+        $context = $this->checkoutContext($customerId);
+        // two deliveries (one delivery isn't split), both to the abroad address: nothing stays home
+        $cart = $this->splitCart($context, [self::ABROAD_QUANTITY, self::QUANTITY - self::ABROAD_QUANTITY]);
+        $selection = $this->selection($context->getToken());
+        static::assertSame($guest, $selection['guest']);
+        $stored = $this->storedPayload($context->getToken());
+
+        $response = $this->route()->order($cart, $context, new RequestDataBag());
+
+        $orders = $this->placedOrders();
+        static::assertCount(2, $orders, 'two separate orders, no main order');
+        $abroadIso = $this->abroadCountryIso();
+        $quantities = [];
+        foreach ($orders as $order) {
+            $isos = [];
+            foreach ($order->getDeliveries() ?? [] as $delivery) {
+                $isos[] = $delivery->getShippingOrderAddress()?->getCountry()?->getIso();
+            }
+            static::assertSame([$abroadIso], array_values(array_unique($isos)), 'order ' . $order->getOrderNumber() . ' ships abroad');
+            $quantities[] = $this->productQuantity($order);
+        }
+        sort($quantities);
+        static::assertSame([self::ABROAD_QUANTITY, self::QUANTITY - self::ABROAD_QUANTITY], $quantities);
+        static::assertContains($response->getOrder()->getId(), array_map(static fn (OrderEntity $order): string => $order->getId(), $orders), 'the response is a separate order');
+
+        static::assertSame($selection, $this->selection($context->getToken()), 'the customer\'s token still resolves to the customer, same selection');
+        static::assertSame($this->withoutAddresses($stored), $this->storedPayload($context->getToken()), 'the stored context, addresses reset as after any order');
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('customerKinds')]
+    public function testAFailingMainOrderCancelsThePlacedSeparateOrderAndItsPayment(bool $guest): void
+    {
+        $customerId = static::env('MN_MULTI_DELIVERY_CUSTOMER_ID');
+        if ($guest) {
+            $this->asGuest($customerId);
+        }
         $context = $this->checkoutContext($customerId);
         $cart = $this->splitCart($context);
+        $selection = $this->selection($context->getToken());
+        static::assertSame($guest, $selection['guest']);
+        $stored = $this->storedPayload($context->getToken());
 
         $failure = new \RuntimeException('Multi Delivery test: the main order fails');
         $listener = static function (CartConvertedEvent $event) use ($context, $failure): void {
@@ -167,6 +254,80 @@ class SeparateOrderPlacementTest extends IntegrationTestCase
         foreach ($transactions as $transaction) {
             static::assertSame('cancelled', $transaction->getStateMachineState()?->getTechnicalName(), 'its payment cancelled');
         }
+
+        static::assertSame($selection, $this->selection($context->getToken()), 'the customer\'s token still resolves to the customer, same selection');
+        static::assertSame($stored, $this->storedPayload($context->getToken()), 'the stored context is as before, its address included');
+    }
+
+    /**
+     * What a Store API request with this token sees.
+     *
+     * @return array{customer: mixed, guest: mixed, paymentMethod: mixed, shippingMethod: mixed}
+     */
+    private function selection(string $token): array
+    {
+        $context = static::json($this->storeApi('GET', '/store-api/context', [], $token));
+        $customer = \is_array($context['customer'] ?? null) ? $context['customer'] : [];
+        $payment = \is_array($context['paymentMethod'] ?? null) ? $context['paymentMethod'] : [];
+        $shipping = \is_array($context['shippingMethod'] ?? null) ? $context['shippingMethod'] : [];
+
+        return [
+            'customer' => $customer['id'] ?? null,
+            'guest' => $customer['guest'] ?? null,
+            'paymentMethod' => $payment['id'] ?? null,
+            'shippingMethod' => $shipping['id'] ?? null,
+        ];
+    }
+
+    /**
+     * The stored context of the token as Shopware reads it (empty values and
+     * its own "expired" flag left out), null when none is stored under it.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function storedPayload(string $token): ?array
+    {
+        $payload = static::service(Connection::class)->fetchOne(
+            'SELECT payload FROM sales_channel_api_context WHERE token = :token AND sales_channel_id = UNHEX(:channel)',
+            ['token' => $token, 'channel' => static::salesChannelId()],
+        );
+        if (!\is_string($payload)) {
+            return null;
+        }
+        $data = json_decode($payload, true, 512, \JSON_THROW_ON_ERROR);
+        static::assertIsArray($data);
+        $data = array_filter($data, static fn ($value): bool => $value !== null && $value !== '');
+        unset($data['expired']);
+        ksort($data);
+
+        /** @var array<string, mixed> $data */
+        return $data;
+    }
+
+    /**
+     * @param array<string, mixed>|null $stored
+     *
+     * @return array<string, mixed>
+     */
+    private function withoutAddresses(?array $stored): array
+    {
+        static::assertIsArray($stored, 'a stored context before placing');
+        static::assertArrayHasKey(SalesChannelContextService::BILLING_ADDRESS_ID, $stored, 'the chosen billing address is stored before placing');
+        unset($stored[SalesChannelContextService::BILLING_ADDRESS_ID], $stored[SalesChannelContextService::SHIPPING_ADDRESS_ID]);
+
+        return $stored;
+    }
+
+    /**
+     * Marks the seed customer as a guest for this test (restored in tearDown).
+     */
+    private function asGuest(string $customerId): void
+    {
+        $connection = static::service(Connection::class);
+        $before = $connection->fetchOne('SELECT guest FROM customer WHERE id = UNHEX(:customer)', ['customer' => $customerId]);
+        static::assertNotFalse($before, 'the seed customer exists');
+        $this->guestBefore = (int) $before;
+        $connection->executeStatement('UPDATE customer SET guest = 1 WHERE id = UNHEX(:customer)', ['customer' => $customerId]);
     }
 
     /**
@@ -200,7 +361,13 @@ class SeparateOrderPlacementTest extends IntegrationTestCase
         $this->ordersBefore = (int) static::service(Connection::class)->fetchOne('SELECT COALESCE(MAX(auto_increment), 0) FROM `order`');
         $this->cleanUpOrdersOf($customerId);
         $token = $this->loggedInToken($customerId);
-        static::json($this->storeApi('PATCH', '/store-api/context', ['paymentMethodId' => $paymentMethodId], $token));
+        $billingAddressId = static::service(Connection::class)->fetchOne(
+            'SELECT LOWER(HEX(default_billing_address_id)) FROM customer WHERE id = UNHEX(:customer)',
+            ['customer' => $customerId],
+        );
+        static::assertIsString($billingAddressId);
+        // a chosen address in the stored context: Shopware resets it after an order, a failed checkout keeps it
+        static::json($this->storeApi('PATCH', '/store-api/context', ['paymentMethodId' => $paymentMethodId, 'billingAddressId' => $billingAddressId], $token));
 
         // the context as a request with this token sees it (the persisted options of the token)
         $context = static::service(SalesChannelContextFactory::class)->create($token, static::salesChannelId(), [
@@ -214,18 +381,25 @@ class SeparateOrderPlacementTest extends IntegrationTestCase
     }
 
     /**
-     * The customer's cart: the seed product, one item of it planned for a
-     * second delivery to the abroad address.
+     * The customer's cart: the seed product, of which each number in $abroad
+     * is planned for a delivery of its own to the abroad address; the rest
+     * stays in the main delivery.
+     *
+     * @param list<int> $abroad
      */
-    private function splitCart(SalesChannelContext $context): Cart
+    private function splitCart(SalesChannelContext $context, array $abroad = [self::ABROAD_QUANTITY]): Cart
     {
         $productId = static::env('MN_MULTI_DELIVERY_PRODUCT_ID');
         $cartService = static::service(CartService::class);
         $cart = $cartService->getCart($context->getToken(), $context);
         $plan = new DeliveryPlan(true, 'manual');
-        $group = $plan->addManualGroup();
-        $plan->setGroupSettings($group, static::env('MN_MULTI_DELIVERY_ABROAD_ADDRESS_ID'), null);
-        $plan->setAssignments($productId, [$group => self::ABROAD_QUANTITY]);
+        $assignments = [];
+        foreach ($abroad as $quantity) {
+            $group = $plan->addManualGroup();
+            $plan->setGroupSettings($group, static::env('MN_MULTI_DELIVERY_ABROAD_ADDRESS_ID'), null);
+            $assignments[$group] = $quantity;
+        }
+        $plan->setAssignments($productId, $assignments);
         $cart->addExtension(DeliveryPlan::EXTENSION, $plan);
 
         $lineItem = new LineItem($productId, LineItem::PRODUCT_LINE_ITEM_TYPE, $productId, self::QUANTITY);
@@ -234,7 +408,8 @@ class SeparateOrderPlacementTest extends IntegrationTestCase
         $cart = $cartService->add($cart, $lineItem, $context);
 
         static::assertFalse($cart->getErrors()->blockOrder(), 'cart can be ordered: ' . json_encode($cart->getErrors()->getElements()));
-        static::assertCount(2, $cart->getDeliveries(), 'the plan splits the cart into two deliveries');
+        $home = array_sum($abroad) < self::QUANTITY ? 1 : 0;
+        static::assertCount(\count($abroad) + $home, $cart->getDeliveries(), 'one delivery per planned group');
 
         return $cart;
     }

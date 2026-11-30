@@ -16,7 +16,10 @@ use Shopware\Core\System\SalesChannel\SalesChannelContext;
  * data was reloaded (CartRuleLoader). The carts here therefore never use the
  * customer's token: the main cart has a throwaway token, each separate order
  * the token of its own context. Those stored copies are deleted again right
- * away, so the customer's cart stays as it is.
+ * away, so the customer's cart stays as it is. storedContext() and
+ * restoreContext() do the same for the customer's stored context, which
+ * Shopware moves when it saves a separate order's context
+ * (see SeparateOrderContextFactory).
  *
  * @internal
  */
@@ -69,6 +72,26 @@ class SeparateOrderCalculator
         }
         $this->persister->delete($cart->getToken(), $context);
         $cart->setPersisted(false);
+    }
+
+    /**
+     * The customer's stored context before placing; see SeparateOrderContextFactory::stored().
+     *
+     * @return array<string, mixed>
+     */
+    public function storedContext(SalesChannelContext $context): array
+    {
+        return $this->contexts->stored($context);
+    }
+
+    /**
+     * Puts the customer's stored context back under the customer's token; see SeparateOrderContextFactory::restore().
+     *
+     * @param array<string, mixed> $stored from storedContext()
+     */
+    public function restoreContext(SalesChannelContext $context, array $stored, bool $ordered): void
+    {
+        $this->contexts->restore($context, $stored, $ordered);
     }
 
     private function calculateWithoutStoring(Cart $cart, SalesChannelContext $context, string $customerToken): Cart

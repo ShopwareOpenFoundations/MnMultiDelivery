@@ -39,6 +39,12 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  * SeparateOrdersPlacedEvent is logged, never thrown, because the customer
  * would otherwise retry and place everything again.
  *
+ * The customer stays logged in: Shopware moves the customer's stored context
+ * to a separate order's token when it saves that order's context, and the
+ * main order moves it back. When there is no main order or placing fails,
+ * this route puts it back under the customer's token
+ * (SeparateOrderContextFactory).
+ *
  * Carts without a delivery to another country go to Shopware unchanged.
  *
  * @internal
@@ -105,6 +111,8 @@ class SeparateOrderCartOrderRoute extends AbstractCartOrderRoute
         $partData = new RequestDataBag($data->all());
         $partData->remove('hash');
 
+        $storedContext = $this->calculator->storedContext($context);
+
         /** @var list<OrderEntity> $orders */
         $orders = [];
         try {
@@ -115,14 +123,13 @@ class SeparateOrderCartOrderRoute extends AbstractCartOrderRoute
             if ($split->hasMainOrder()) {
                 try {
                     $response = $this->decorated->order($split->mainCart, $context, $partData);
+                    $orders[] = $response->getOrder();
                 } finally {
                     // The main cart has a throwaway token; Shopware deleted the customer's cart itself.
-                    $this->calculator->discard($split->mainCart, $context, $context->getToken());
+                    $this->discardMainCart($split->mainCart, $context, $orders);
                 }
-                $orders[] = $response->getOrder();
             } else {
                 // Everything goes abroad: the last separate order takes the main order's place.
-                $this->cartPersister->delete($context->getToken(), $context);
                 $response = new CartOrderRouteResponse($orders[\count($orders) - 1]);
             }
         } catch (\Throwable $e) {
@@ -130,8 +137,14 @@ class SeparateOrderCartOrderRoute extends AbstractCartOrderRoute
                 $this->calculator->discard($part->cart, $calculated['contexts'][$part->groupId], $context->getToken());
             }
             $this->cancel($orders, $context);
+            $this->restoreContext($context, $storedContext, false, $orders);
 
             throw $e;
+        }
+        if (!$split->hasMainOrder()) {
+            // No main order deleted the customer's cart or moved the customer's stored context back.
+            $this->deleteCustomerCart($context, $orders);
+            $this->restoreContext($context, $storedContext, true, $orders);
         }
 
         // Every order is placed: from here on nothing may fail the checkout.
@@ -148,6 +161,63 @@ class SeparateOrderCartOrderRoute extends AbstractCartOrderRoute
         }
 
         return $response;
+    }
+
+    /**
+     * A failure is logged, never thrown: it must neither cancel placed orders
+     * nor hide the error of a failed main order.
+     *
+     * @param list<OrderEntity> $orders
+     */
+    private function discardMainCart(Cart $mainCart, SalesChannelContext $context, array $orders): void
+    {
+        try {
+            $this->calculator->discard($mainCart, $context, $context->getToken());
+        } catch (\Throwable $e) {
+            $this->logger->error('Multi Delivery could not delete the main cart of the orders {orderNumbers}: {message}', [
+                'orderNumbers' => $this->orderNumbers($orders),
+                'message' => $e->getMessage(),
+                'exception' => $e,
+            ]);
+        }
+    }
+
+    /**
+     * Everything went abroad: deletes the customer's cart, as Shopware does
+     * after the main order. Never fails the checkout: the orders are placed.
+     *
+     * @param list<OrderEntity> $orders
+     */
+    private function deleteCustomerCart(SalesChannelContext $context, array $orders): void
+    {
+        try {
+            $this->cartPersister->delete($context->getToken(), $context);
+        } catch (\Throwable $e) {
+            $this->logger->error('Multi Delivery could not delete the customer\'s cart after the separate orders {orderNumbers}: {message}', [
+                'orderNumbers' => $this->orderNumbers($orders),
+                'message' => $e->getMessage(),
+                'exception' => $e,
+            ]);
+        }
+    }
+
+    /**
+     * Never fails the checkout: the orders are placed (or the original error is rethrown).
+     *
+     * @param array<string, mixed> $stored
+     * @param list<OrderEntity> $orders
+     */
+    private function restoreContext(SalesChannelContext $context, array $stored, bool $ordered, array $orders): void
+    {
+        try {
+            $this->calculator->restoreContext($context, $stored, $ordered);
+        } catch (\Throwable $e) {
+            $this->logger->error('Multi Delivery could not restore the customer\'s context after the separate orders {orderNumbers}: {message}', [
+                'orderNumbers' => $this->orderNumbers($orders),
+                'message' => $e->getMessage(),
+                'exception' => $e,
+            ]);
+        }
     }
 
     /**

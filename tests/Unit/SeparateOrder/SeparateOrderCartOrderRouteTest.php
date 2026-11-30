@@ -13,6 +13,7 @@ use Mn\MultiDelivery\Service\SplitSettings;
 use Mn\MultiDelivery\Tests\Fixtures;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Shopware\Core\Checkout\Cart\AbstractCartPersister;
 use Shopware\Core\Checkout\Cart\Cart;
@@ -42,6 +43,12 @@ class SeparateOrderCartOrderRouteTest extends TestCase
     private array $placed = [];
 
     private ?string $failOnToken = null;
+
+    private bool $restoreFails = false;
+
+    private bool $mainDiscardFails = false;
+
+    private bool $cartDeleteFails = false;
 
     /** @var list<string> ids of the cancelled orders */
     private array $cancelled = [];
@@ -96,6 +103,62 @@ class SeparateOrderCartOrderRouteTest extends TestCase
 
         static::assertSame(['at-token'], array_column($this->placed, 0));
         static::assertSame('order-at-token', $response->getOrder()->getId());
+    }
+
+    public function testAFailingContextRestoreNeverFailsTheCheckout(): void
+    {
+        $this->restoreFails = true;
+        $events = [];
+
+        $response = $this->route($this->split(['at-token'], false), $events, logger: $this->loggerExpectingOneError())
+            ->order(new Cart('main-token'), $this->context, new RequestDataBag());
+
+        static::assertSame('order-at-token', $response->getOrder()->getId(), 'the placed order stands');
+        static::assertSame([], $this->cancelled);
+        static::assertCount(1, $this->orders->updates, 'linked');
+        static::assertCount(1, $events);
+    }
+
+    public function testAFailingContextRestoreDoesNotHideTheFailureOfPlacing(): void
+    {
+        $this->failOnToken = 'main-token';
+        $this->restoreFails = true;
+
+        try {
+            $this->route($this->split(['at-token'], true), logger: $this->loggerExpectingOneError())
+                ->order(new Cart('main-token'), $this->context, new RequestDataBag());
+            static::fail('the failure of placing must reach the caller');
+        } catch (\RuntimeException $e) {
+            static::assertSame('placing failed', $e->getMessage());
+        }
+
+        static::assertSame(['order-at-token'], $this->cancelled);
+    }
+
+    public function testAFailingDiscardOfTheMainCartNeverFailsTheCheckout(): void
+    {
+        $this->mainDiscardFails = true;
+        $events = [];
+
+        $response = $this->route($this->split(['at-token'], true), $events, logger: $this->loggerExpectingOneError())
+            ->order(new Cart('main-token'), $this->context, new RequestDataBag());
+
+        static::assertSame('order-main-token', $response->getOrder()->getId(), 'the main order stands');
+        static::assertSame([], $this->cancelled, 'no order cancelled');
+        static::assertCount(1, $events);
+    }
+
+    public function testAFailingDeleteOfTheCustomerCartNeverFailsTheCheckout(): void
+    {
+        $this->cartDeleteFails = true;
+        $events = [];
+
+        $response = $this->route($this->split(['at-token', 'ch-token'], false), $events, logger: $this->loggerExpectingOneError())
+            ->order(new Cart('main-token'), $this->context, new RequestDataBag());
+
+        static::assertSame('order-ch-token', $response->getOrder()->getId(), 'the placed orders stand');
+        static::assertSame([], $this->cancelled, 'no order cancelled');
+        static::assertCount(1, $events);
     }
 
     public function testPlacedOrdersAreCancelledWhenALaterOneFails(): void
@@ -206,7 +269,7 @@ class SeparateOrderCartOrderRouteTest extends TestCase
      * @param array<string, mixed>|null       $settings
      * @param EntityRepository<\Shopware\Core\Checkout\Order\OrderCollection>|null $orders
      */
-    private function route(?SeparateOrderSplit $split, array &$events = [], ?array $settings = null, ?EntityRepository $orders = null, ?EventDispatcher $dispatcher = null): SeparateOrderCartOrderRoute
+    private function route(?SeparateOrderSplit $split, array &$events = [], ?array $settings = null, ?EntityRepository $orders = null, ?EventDispatcher $dispatcher = null, ?LoggerInterface $logger = null): SeparateOrderCartOrderRoute
     {
         $decorated = $this->createMock(AbstractCartOrderRoute::class);
         $decorated->method('order')->willReturnCallback(function (Cart $cart, SalesChannelContext $context, RequestDataBag $data): CartOrderRouteResponse {
@@ -231,6 +294,20 @@ class SeparateOrderCartOrderRouteTest extends TestCase
             $contexts[$part->groupId] = Generator::generateSalesChannelContext(token: 'context-' . $part->groupId);
         }
         $calculator->method('calculate')->willReturn($split === null ? null : ['split' => $split, 'contexts' => $contexts]);
+        if ($this->restoreFails) {
+            $calculator->method('restoreContext')->willThrowException(new \RuntimeException('database gone'));
+        }
+        if ($this->mainDiscardFails) {
+            $calculator->method('discard')->willReturnCallback(static function (Cart $cart): void {
+                if ($cart->getToken() === 'main-token') {
+                    throw new \RuntimeException('database gone');
+                }
+            });
+        }
+        $cartPersister = $this->createMock(AbstractCartPersister::class);
+        if ($this->cartDeleteFails) {
+            $cartPersister->method('delete')->willThrowException(new \RuntimeException('database gone'));
+        }
 
         $hasher = $this->createMock(CartContextHasher::class);
         $hasher->method('isMatching')->willReturn(true);
@@ -259,11 +336,19 @@ class SeparateOrderCartOrderRouteTest extends TestCase
                 'separateOrderPaymentHandlers' => DefaultPayment::class,
             ]),
             $hasher,
-            $this->createMock(AbstractCartPersister::class),
+            $cartPersister,
             $orders ?? $this->orders,
             $stateMachine,
             $dispatcher,
-            new NullLogger(),
+            $logger ?? new NullLogger(),
         );
+    }
+
+    private function loggerExpectingOneError(): LoggerInterface
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(static::once())->method('error');
+
+        return $logger;
     }
 }
