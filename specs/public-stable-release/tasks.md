@@ -21,7 +21,7 @@ Owner answers needed before start (architecture.md, Open questions): 8, 11 (T1);
 | T8 | Docs for outsiders: README, data page, SECURITY, CONTRIBUTING | T1, T7, owner OQ 1, 3, 12 | R7, R11, R12, R13, R14 | done |
 | T9 | Local release gate, consistency, docs/system and CLAUDE.md | T1–T8, T6b, owner OQ 2, 3 | R1 (files), R5–R9, R11–R14 (local part) | done (stored-cart issue → T9c) |
 | T9c | Uninstall removes the plugin's extensions from stored carts | T9, owner decision | R12 | done |
-| T10 | History rewrite, verification, swap | T9, T9c, owner OQ 5, 7 | R1, R2, R3, R4 (local refs) | todo |
+| T10 | History rewrite, verification, swap | T9, T9c, owner OQ 5, 7 | R1, R2, R3, R4 (local refs) | done |
 | T11 | After the owner's force-push: public CI, tag gate, install from Packagist | T10 + owner publish steps | R1 (re-check), R4, R8, R10, R11, R15 | todo |
 
 Waves: **W1** T1, T2, T3 (T2 holds the shop lock for its runs) · **W2** T4 (after T1; shop lock for the rebuild), T6, T7 · **W3** T5, T8 · **W4** T9 (exclusive shop slot) · **W5** T10 (exclusive repository: no other agent working) · **W6** T11 (owner pushes first).
