@@ -6,7 +6,7 @@
         "schemas": {
             "MnMultiDelivery": {
                 "type": "object",
-                "description": "State of the delivery planner for the current cart. Maps (objects keyed by an id) that are empty are serialised as empty JSON lists ([]): plan.groups, plan.assignments, plan.adjustments and their nested maps, groupNumbers, separateOrders.orders[].lineItems.",
+                "description": "State of the delivery planner for the current cart. Maps (objects keyed by an id) that are empty are serialised as empty JSON lists ([]): plan.groups, plan.assignments, plan.adjustments and their nested maps, groupNumbers, moveTargetsByItem, separateOrders.orders[].lineItems.",
                 "required": [
                     "apiAlias",
                     "plan",
@@ -18,7 +18,9 @@
                     "adjusted",
                     "manualGroups",
                     "moveTargets",
+                    "moveTargetsByItem",
                     "groupNumbers",
+                    "splitRequired",
                     "extraShippingCosts",
                     "shippingCountryId",
                     "addressIds",
@@ -76,6 +78,20 @@
                             "type": "string"
                         },
                         "description": "Group ids items can be moved to."
+                    },
+                    "moveTargetsByItem": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "description": "Per top-level line item id, the group ids of moveTargets that item may be moved to: a delivery holding items that must not share a delivery with it is left out (see splitRequired). Without such items, moveTargets for every item. When empty, it is serialised as an empty JSON list ([]), not as an object."
+                    },
+                    "splitRequired": {
+                        "type": "boolean",
+                        "description": "The cart holds items that must not share a delivery (a project's separation policy), the cart may be split and the plan is on: toggle with enabled false is refused (200, plan unchanged), and the planner doesn't offer shipping everything together. Never switches the plan on."
                     },
                     "groupNumbers": {
                         "type": "object",

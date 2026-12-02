@@ -14,6 +14,7 @@ use Mn\MultiDelivery\SeparateOrder\SeparateOrderCartOrderRoute;
 use Mn\MultiDelivery\SeparateOrder\SeparateOrderContextFactory;
 use Mn\MultiDelivery\SeparateOrder\SeparateOrderSplitter;
 use Mn\MultiDelivery\Service\DeliveryPlanService;
+use Mn\MultiDelivery\Service\DeliverySeparation;
 use Mn\MultiDelivery\Service\MailBlock;
 use Mn\MultiDelivery\Service\SplitGuard;
 use Mn\MultiDelivery\Service\SplitSettings;
@@ -59,6 +60,7 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_it
  *   mn.multi_delivery.strategy        DeliverySplitStrategyInterface
  *   mn.multi_delivery.blocker         SplitBlockerInterface
  *   mn.multi_delivery.address_policy  DeliveryAddressPolicyInterface
+ *   mn.multi_delivery.separation      DeliverySeparationInterface
  *   ShippingCostPolicyInterface             decorate
  *   AbstractDeliveryPlanRoute               decorate
  */
@@ -93,6 +95,9 @@ return static function (ContainerConfigurator $container): void {
     $services->set(DeliveryAddressPolicies::class)
         ->args([tagged_iterator('mn.multi_delivery.address_policy')]);
 
+    $services->set(DeliverySeparation::class)
+        ->args([tagged_iterator('mn.multi_delivery.separation')]);
+
     $services->set(ExtraDeliveryCostPolicy::class)
         ->args([service(SplitSettings::class), service(QuantityPriceCalculator::class), service(TaxCalculator::class)]);
     $services->alias(ShippingCostPolicyInterface::class, ExtraDeliveryCostPolicy::class);
@@ -109,6 +114,7 @@ return static function (ContainerConfigurator $container): void {
             service(ShippingCostPolicyInterface::class),
             service(DeliveryAddressPolicies::class),
             service('event_dispatcher'),
+            service(DeliverySeparation::class),
         ])
         ->tag('shopware.cart.processor', ['priority' => -5050])
         ->tag('shopware.cart.collector', ['priority' => -5050]);
@@ -121,6 +127,7 @@ return static function (ContainerConfigurator $container): void {
             service(SplitSettings::class),
             service('event_dispatcher'),
             service(SeparateOrderCalculator::class),
+            service(DeliverySeparation::class),
         ]);
 
     // Deliveries to other countries as separate orders (setting countryMode)

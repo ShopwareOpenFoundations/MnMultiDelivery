@@ -12,7 +12,9 @@ use Mn\MultiDelivery\Event\DeliveryAllocationEvent;
 use Mn\MultiDelivery\Event\SplitDeliveriesBuiltEvent;
 use Mn\MultiDelivery\Policy\DeliveryAddressPolicies;
 use Mn\MultiDelivery\Policy\DeliveryAddressPolicyInterface;
+use Mn\MultiDelivery\Policy\DeliverySeparationInterface;
 use Mn\MultiDelivery\Policy\ShippingCostPolicyInterface;
+use Mn\MultiDelivery\Service\DeliverySeparation;
 use Mn\MultiDelivery\Service\SplitGuard;
 use Mn\MultiDelivery\Strategy\Allocation;
 use Mn\MultiDelivery\Strategy\AvailabilityStrategy;
@@ -277,6 +279,98 @@ class SplitDeliveryProcessorTest extends TestCase
         static::assertCount(0, $this->process($plan, $dispatcher)->getErrors());
     }
 
+    public function testItemsOfDifferentKeysNeverShareADelivery(): void
+    {
+        $plan = new DeliveryPlan(true, 'manual');
+
+        $cart = $this->processSeparated($plan, ['sofa' => 1, 'chair' => 3, 'lamp' => 1], ['sofa' => 'k1', 'chair' => 'k2']);
+
+        static::assertSame([['main', ['sofa' => 1, 'lamp' => 1]], [$this->derived('main', 'k2'), ['chair' => 3]]], $this->layout($cart));
+        static::assertCount(0, $cart->getErrors());
+    }
+
+    public function testAnAdjustmentToADerivedGroupIsApplied(): void
+    {
+        $plan = new DeliveryPlan(true, 'availability');
+        // Moves the unkeyed lamp into the group divided off for k2.
+        $plan->setAdjustment('availability', 'lamp', [$this->derived('now', 'k2') => 1]);
+
+        $cart = $this->processSeparated($plan, ['sofa' => 1, 'chair' => 3, 'lamp' => 1], ['sofa' => 'k1', 'chair' => 'k2']);
+
+        static::assertSame([['now', ['sofa' => 1]], [$this->derived('now', 'k2'), ['chair' => 3, 'lamp' => 1]]], $this->layout($cart));
+    }
+
+    public function testAnAllocationListenerThatMixesKeysIsSeparatedAgain(): void
+    {
+        $plan = new DeliveryPlan(true, 'manual');
+        $plan->setAssignments('chair', [$plan->addManualGroup() => 3]);
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(DeliveryAllocationEvent::class, static function (DeliveryAllocationEvent $event): void {
+            $event->setAllocation($event->getAllocation()->withQuantities('sofa', ['delivery-2' => 1]));
+        });
+
+        $cart = $this->processSeparated($plan, ['sofa' => 1, 'chair' => 3], ['sofa' => 'k1', 'chair' => 'k2'], $dispatcher);
+
+        // delivery-2 keeps the key of its first item in cart order (the sofa); the chairs move out.
+        static::assertSame([['delivery-2', ['sofa' => 1]], [$this->derived('delivery-2', 'k2'), ['chair' => 3]]], $this->layout($cart));
+    }
+
+    public function testAListenerThatMixesKeysInADerivedGroupOfALongGroupIdIsSeparatedAgain(): void
+    {
+        // A derived id of a 60-character group is cut to 55 characters: its derived id for the same key is itself.
+        $long = str_repeat('g', 60);
+        $derived = $this->derived(str_repeat('g', 55), 'k2');
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(DeliveryAllocationEvent::class, static function (DeliveryAllocationEvent $event) use ($long, $derived): void {
+            $event->setAllocation(new Allocation(
+                [new DeliveryGroup($long), new DeliveryGroup($derived)],
+                ['sofa' => [$derived => 1], 'chair' => [$derived => 3]],
+            ));
+        });
+
+        $cart = $this->processSeparated(new DeliveryPlan(true, 'manual'), ['sofa' => 1, 'chair' => 3], ['sofa' => 'k1', 'chair' => 'k2'], $dispatcher);
+
+        // The derived group keeps its id for its own key (k2), although the sofa comes first in cart order.
+        static::assertSame([[$derived, ['chair' => 3]], [$this->derived(str_repeat('g', 55), 'k1'), ['sofa' => 1]]], $this->layout($cart));
+    }
+
+    /**
+     * @param array<string, int>    $items line item id => quantity
+     * @param array<string, string> $keys  line item id => separation key
+     */
+    private function processSeparated(DeliveryPlan $plan, array $items, array $keys, ?EventDispatcher $dispatcher = null): Cart
+    {
+        $cart = new Cart('token');
+        foreach ($items as $id => $quantity) {
+            $cart->add(new LineItem($id, LineItem::PRODUCT_LINE_ITEM_TYPE, $id, $quantity));
+        }
+        $cart->setDeliveries(new DeliveryCollection([Fixtures::delivery('main', $items, 4.9)]));
+        $cart->addExtension(DeliveryPlan::EXTENSION, $plan);
+        $policy = new class($keys) implements DeliverySeparationInterface {
+            /**
+             * @param array<string, string> $keys
+             */
+            public function __construct(private readonly array $keys)
+            {
+            }
+
+            public function separationKeys(Cart $cart, SalesChannelContext $context): array
+            {
+                return $this->keys;
+            }
+        };
+
+        $this->processor($dispatcher, separation: new DeliverySeparation([$policy]))
+            ->process(new CartDataCollection(), $cart, $cart, $this->context(), new CartBehavior());
+
+        return $cart;
+    }
+
+    private function derived(string $groupId, string $key): string
+    {
+        return $groupId . '-' . substr(hash('sha256', $key), 0, 8);
+    }
+
     private function addressData(string $addressId, string $customerId): CartDataCollection
     {
         $address = new CustomerAddressEntity();
@@ -369,7 +463,7 @@ class SplitDeliveryProcessorTest extends TestCase
      * @param list<DeliveryAddressPolicyInterface>|null $addressPolicies
      * @param EntityRepository<ShippingMethodCollection>|null $shippingMethods
      */
-    private function processor(?EventDispatcher $dispatcher = null, ?ShippingCostPolicyInterface $costPolicy = null, ?array $addressPolicies = null, ?EntityRepository $shippingMethods = null): SplitDeliveryProcessor
+    private function processor(?EventDispatcher $dispatcher = null, ?ShippingCostPolicyInterface $costPolicy = null, ?array $addressPolicies = null, ?EntityRepository $shippingMethods = null, ?DeliverySeparation $separation = null): SplitDeliveryProcessor
     {
         $settings = Fixtures::settings();
 
@@ -383,6 +477,7 @@ class SplitDeliveryProcessorTest extends TestCase
             $costPolicy ?? $this->createMock(ShippingCostPolicyInterface::class),
             new DeliveryAddressPolicies($addressPolicies ?? []),
             $dispatcher ?? new EventDispatcher(),
+            $separation ?? new DeliverySeparation(),
         );
     }
 

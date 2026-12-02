@@ -5,6 +5,7 @@
         "toggle": "Split into several deliveries",
         "toggleOff": "Ship everything together",
         "toggleOffSaving": "Ship everything together and save %amount% shipping",
+        "splitRequired": "Some items must be shipped separately, so this order can't be shipped in one delivery.",
         "strategy": "How should we split?",
         "strategies": {
             "manual": "I'll choose myself",

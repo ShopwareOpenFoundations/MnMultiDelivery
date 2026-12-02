@@ -42,6 +42,7 @@ class DeliveryPlanService
         private readonly SplitSettings $settings,
         private readonly EventDispatcherInterface $dispatcher,
         private readonly ?SeparateOrderCalculator $separateOrders = null,
+        private readonly DeliverySeparation $separation = new DeliverySeparation(),
     ) {
     }
 
@@ -52,9 +53,17 @@ class DeliveryPlanService
         return $plan instanceof DeliveryPlan ? $plan : $this->settings->defaultPlan($context);
     }
 
+    /**
+     * Switching the plan off is refused while the cart's items carry two or
+     * more separation keys (DeliverySeparationInterface) and the cart may be
+     * split; it is never switched on for that.
+     */
     public function toggle(SalesChannelContext $context, bool $enabled): Cart
     {
-        return $this->change($context, DeliveryPlanChangedEvent::ACTION_TOGGLE, static function (DeliveryPlan $plan) use ($enabled): void {
+        return $this->change($context, DeliveryPlanChangedEvent::ACTION_TOGGLE, function (DeliveryPlan $plan, Cart $cart) use ($enabled, $context): void {
+            if (!$enabled && $this->splitRequired($plan, $cart, $context)) {
+                return;
+            }
             $plan->setEnabled($enabled);
         });
     }
@@ -129,6 +138,8 @@ class DeliveryPlanService
      * Moves a quantity of a top-level cart item from one delivery to another.
      * With the manual strategy this edits the customer's own deliveries; with
      * an automatic strategy it is stored as an adjustment of the split.
+     * A target not in the item's moveTargetsByItem (it holds items of another
+     * separation key) is refused.
      */
     public function move(SalesChannelContext $context, string $lineItemId, string $fromGroupId, string $toGroupId, int $quantity): Cart
     {
@@ -138,9 +149,11 @@ class DeliveryPlanService
                 return;
             }
 
+            $keys = $this->separationKeys($plan, $cart, $context);
             $current = $this->distribution($cart, $lineItemId);
             $available = $current[$fromGroupId] ?? 0;
-            if ($available === 0 || $fromGroupId === $toGroupId || !\in_array($toGroupId, $this->moveTargets($plan, $cart, $context), true)) {
+            $targets = $this->moveTargetsByItem([$lineItemId], $this->moveTargets($plan, $cart, $context), $keys, $plan, $cart, $context)[$lineItemId];
+            if ($available === 0 || $fromGroupId === $toGroupId || !\in_array($toGroupId, $targets, true)) {
                 return;
             }
 
@@ -149,6 +162,9 @@ class DeliveryPlanService
             $current[$toGroupId] = ($current[$toGroupId] ?? 0) + $moved;
 
             if ($strategy->allowsManualMoves()) {
+                if ($keys !== []) {
+                    $current = $this->toSourceGroups($current, [DeliveryPlan::MAIN_GROUP, ...$plan->getManualGroups()]);
+                }
                 // Whatever is not assigned to a manual delivery stays in the first one.
                 unset($current[DeliveryPlan::MAIN_GROUP]);
                 $plan->setAssignments($lineItemId, $current);
@@ -174,12 +190,24 @@ class DeliveryPlanService
      * countryMode): whether they are possible and, when the cart has some,
      * every order the checkout will place with its calculated cart.
      *
-     * @return array{plan: DeliveryPlan, blockReason: ?string, strategies: list<string>, strategy: string, manualMoves: bool, adjustable: bool, adjusted: bool, manualGroups: list<string>, moveTargets: list<string>, groupNumbers: array<string, int>, separateOrders: array<string, mixed>, extraShippingCosts: ?float}
+     * "splitRequired": the cart's items carry two or more separation keys
+     * (DeliverySeparationInterface), the cart may be split and the plan is on,
+     * so it can't be switched off. "moveTargetsByItem": per top-level line
+     * item the subset of "moveTargets" it may be moved to (move() refuses the
+     * others); separation keys only narrow it while the plan is on and the
+     * cart may be split, as for move().
+     *
+     * @return array{plan: DeliveryPlan, blockReason: ?string, strategies: list<string>, strategy: string, manualMoves: bool, adjustable: bool, adjusted: bool, manualGroups: list<string>, moveTargets: list<string>, moveTargetsByItem: array<string, list<string>>, groupNumbers: array<string, int>, splitRequired: bool, separateOrders: array<string, mixed>, extraShippingCosts: ?float}
      */
     public function describe(Cart $cart, SalesChannelContext $context): array
     {
         $plan = $this->getPlan($cart, $context);
         $strategy = $this->strategies->get($plan->getStrategy(), $context);
+        $blockReason = $this->guard->blockReason($cart, $context);
+        $moveTargets = $this->moveTargets($plan, $cart, $context);
+        $keys = $blockReason === null && $plan->isEnabled() ? $this->separation->keys($cart, $context) : [];
+        $lineItemIds = array_map('strval', array_values($cart->getLineItems()->getKeys()));
+        $moveTargetsByItem = $this->moveTargetsByItem($lineItemIds, $moveTargets, $keys, $plan, $cart, $context);
 
         $groupNumbers = [];
         foreach ($this->deliveryGroupIds($cart) as $groupId) {
@@ -193,15 +221,17 @@ class DeliveryPlanService
 
         return [
             'plan' => $plan,
-            'blockReason' => $this->guard->blockReason($cart, $context),
+            'blockReason' => $blockReason,
             'strategies' => $this->strategies->availableNames($context),
             'strategy' => $strategy->getName(),
             'manualMoves' => $strategy->allowsManualMoves(),
             'adjustable' => $strategy->allowsAdjustments(),
             'adjusted' => $strategy->allowsAdjustments() && $plan->getAdjustments($strategy->getName()) !== [],
             'manualGroups' => $plan->getManualGroups(),
-            'moveTargets' => $this->moveTargets($plan, $cart, $context),
+            'moveTargets' => $moveTargets,
+            'moveTargetsByItem' => $moveTargetsByItem,
             'groupNumbers' => $groupNumbers,
+            'splitRequired' => $plan->isEnabled() && $this->separation->isRequired($keys),
             'separateOrders' => $this->describeSeparateOrders($cart, $context),
             'extraShippingCosts' => $this->extraShippingCosts($cart),
         ];
@@ -312,6 +342,59 @@ class DeliveryPlanService
         $this->dispatcher->dispatch(new DeliveryPlanChangedEvent($action, $plan, $cart, $context));
 
         return $cart;
+    }
+
+    /**
+     * The plan is on, the cart may be split and its items carry two or more separation keys.
+     */
+    private function splitRequired(DeliveryPlan $plan, Cart $cart, SalesChannelContext $context): bool
+    {
+        return $this->separation->isRequired($this->separationKeys($plan, $cart, $context));
+    }
+
+    /**
+     * Separation keys of the cart's items; none while the plan is off or the
+     * cart can't be split (describe() gates them the same way).
+     *
+     * @return array<string, string>
+     */
+    private function separationKeys(DeliveryPlan $plan, Cart $cart, SalesChannelContext $context): array
+    {
+        return $plan->isEnabled() && $this->guard->blockReason($cart, $context) === null ? $this->separation->keys($cart, $context) : [];
+    }
+
+    /**
+     * Quantities in deliveries the separation divided off count for the delivery they came from.
+     *
+     * @param array<string, int> $quantities group id => quantity
+     * @param list<string>       $groups
+     *
+     * @return array<string, int>
+     */
+    private function toSourceGroups(array $quantities, array $groups): array
+    {
+        $result = [];
+        foreach ($quantities as $groupId => $quantity) {
+            $source = DeliverySeparation::sourceGroup((string) $groupId, $groups) ?? (string) $groupId;
+            $result[$source] = ($result[$source] ?? 0) + $quantity;
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param list<string>          $lineItemIds
+     * @param list<string>          $moveTargets
+     * @param array<string, string> $keys
+     *
+     * @return array<string, list<string>>
+     */
+    private function moveTargetsByItem(array $lineItemIds, array $moveTargets, array $keys, DeliveryPlan $plan, Cart $cart, SalesChannelContext $context): array
+    {
+        // With the manual rule the first delivery accepts every key: the separation puts the item into the delivery of its key.
+        $first = $keys !== [] && $this->strategies->get($plan->getStrategy(), $context)->allowsManualMoves() ? DeliveryPlan::MAIN_GROUP : null;
+
+        return $this->separation->allowedTargetsByItem($cart, $keys, $lineItemIds, $moveTargets, $first);
     }
 
     /**

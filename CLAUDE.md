@@ -3,14 +3,14 @@
 Customers split one order into several deliveries (own address and shipping method each), by rule, optionally as separate orders. Start with `docs/system/overview.md`, then the module docs in `docs/system/modules/`. Decisions and learnings: `knowledge/INDEX.md`. Features: `specs/INDEX.md`.
 
 ## Commands
-Verified on 2026-11-30 in dockware Shopware 6.7.16.0 shops (PHP 8.2) and throwaway `php:8.2-cli` containers for the static legs. The tests need Shopware's classes: `tests/bootstrap.php` uses `SHOPWARE_DIR`, then the shop the plugin sits in (`custom/plugins/MnMultiDelivery`), then the plugin's own `vendor/`.
+Verified on 2026-12-02 in dockware Shopware 6.7.14.0 and 6.7.16.0 shops (PHP 8.2); PHPStan ran in those shops with the PHPStan 2.1.0 phar (6.7.14.0) and the newest phar (6.7.16.0). The tests need Shopware's classes: `tests/bootstrap.php` uses `SHOPWARE_DIR`, then the shop the plugin sits in (`custom/plugins/MnMultiDelivery`), then the plugin's own `vendor/`.
 
-| What | Command | Result on 2026-11-30 |
+| What | Command | Result on 2026-12-02 |
 |---|---|---|
-| Unit tests | `SHOPWARE_DIR=<shop root> <shop root>/vendor/bin/phpunit --testsuite unit` (or `composer test` after `composer install`, as CI does); must pass with `zend.assertions=1` | 141 tests, 8 skipped (Commercial warehouse parity) |
+| Unit tests | `SHOPWARE_DIR=<shop root> <shop root>/vendor/bin/phpunit --testsuite unit` (or `composer test` after `composer install`, as CI does); must pass with `zend.assertions=1` | 158 tests, 8 skipped (Commercial warehouse parity) |
 | PHPStan (level 8) | `composer phpstan` (CI: lowest deps = Shopware 6.7.14.0 with PHPStan 2.1.0, and highest) | no errors on both |
-| Integration tests | plugin installed and active in a **test** shop; `php tests/ci/seed.php <shop root> > env` (idempotent; prints `MN_MULTI_DELIVERY_SALES_CHANNEL_ID`, `_CUSTOMER_ID`, `_PRODUCT_ID`, `_ABROAD_ADDRESS_ID`, `_PAYMENT_METHOD_ID`); export them; from `custom/plugins/MnMultiDelivery`: `../../../vendor/bin/phpunit --testsuite integration` (APP_ENV dev or test). Tests write settings and orders and clean up; one run at a time per database | 21 tests, no skips |
-| Skip check | `php tests/ci/check-skips.php <junit.xml> --min-tests <n> [--allow <pattern>]` (CI: unit 141 with the parity test allowed, integration 21 with nothing allowed) | exit 0 |
+| Integration tests | plugin installed and active in a **test** shop; `php tests/ci/seed.php <shop root> > env` (idempotent; prints `MN_MULTI_DELIVERY_SALES_CHANNEL_ID`, `_CUSTOMER_ID`, `_PRODUCT_ID`, `_ABROAD_ADDRESS_ID`, `_PAYMENT_METHOD_ID`); export them; from `custom/plugins/MnMultiDelivery`: `../../../vendor/bin/phpunit --testsuite integration` (APP_ENV dev or test). Tests write settings and orders and clean up; one run at a time per database. `DeliverySeparationTest` needs the example plugin active. After changing service wiring, delete `<shop>/var/cache/*`: `cache:clear` doesn't refresh the non-debug containers the tests boot | 26 tests, no skips |
+| Skip check | `php tests/ci/check-skips.php <junit.xml> --min-tests <n> [--allow <pattern>]` (CI: unit 158 with the parity test allowed, integration 26 with nothing allowed) | exit 0 |
 | Admin override check | `php tests/ci/check-admin-overrides.php <shop>/vendor/shopware/administration/Resources/app/administration/src` | 1 component checked, 0 problems |
 | Build check | `php tests/ci/check-builds.php` (after a rebuild: `--write`, needs a git work tree) | builds recorded, outputs present |
 | Release tools | `python3 -I tests/release/check-terms.py files\|history\|objects\|idents --expect m.naczenski@shopware.com\|inventory`, `python3 -I tests/release/verify-rewrite.py`; see RELEASING.md | – |
@@ -25,7 +25,7 @@ There's no PHP locally on the author's machine; a dockware container works (copy
 ## Conventions (observed in the code)
 - `declare(strict_types=1);` in every PHP file; constructor injection with `private readonly` properties; services registered in `src/Resources/config/services.php` (PHP config, not XML).
 - **Public API vs internal:** classes promised stable carry the docblock `Public API: stable within a major version`; everything else is `@internal`. Anything listed in `docs/compatibility.md` (classes, events, service tags, custom fields, Twig block names, snippet keys, Store API fields, setting keys) only changes in a major version. Update `docs/compatibility.md` and the README "Extending" section with every public change.
-- Extension points are service tags (`mn.multi_delivery.strategy`, `.blocker`, `.address_policy`), decoration (`ShippingCostPolicyInterface`, `AbstractDeliveryPlanRoute`) and events in `src/Event`. New extension points belong in `examples/MnMultiDeliveryExample` and `tests/Unit/Example/ExamplePluginTest.php`.
+- Extension points are service tags (`mn.multi_delivery.strategy`, `.blocker`, `.address_policy`, `.separation`), decoration (`ShippingCostPolicyInterface`, `AbstractDeliveryPlanRoute`) and events in `src/Event`. New extension points belong in `examples/MnMultiDeliveryExample` and `tests/Unit/Example/ExamplePluginTest.php`.
 - No database tables: state in the cart extension `mnDeliveryPlan`, config `MnMultiDelivery.config.*`, order custom fields `mn_multi_delivery` / `mn_multi_delivery_orders` (installed by `CustomFieldInstaller`).
 - Error codes `MN_MULTI_DELIVERY__*` (see `MultiDeliveryException`); storefront errors as `error.MN_MULTI_DELIVERY__*` snippets.
 - Texts in English and German (storefront snippets, admin snippets, mail); keep both in sync.

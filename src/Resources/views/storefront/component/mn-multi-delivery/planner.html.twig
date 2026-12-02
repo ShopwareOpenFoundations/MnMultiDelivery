@@ -180,17 +180,16 @@
                                                         {% block component_mn_multi_delivery_item_position_label %}
                                                             <span class="mn-md-item-name">{{ position.quantity }} × {{ position.lineItem.label }}</span>
                                                         {% endblock %}
-                                                        {% if canMove and position.identifier in rootIds %}
+                                                        {% set mnItemTargets = (md.moveTargetsByItem[position.identifier] ?? md.moveTargets)|filter(target => target != groupId) %}
+                                                        {% if canMove and position.identifier in rootIds and mnItemTargets is not empty %}
                                                             {% block component_mn_multi_delivery_item_position_move %}
                                                                 <form method="post" action="{{ path('frontend.mn.multi-delivery.assign') }}" class="mn-md-move">
                                                                     <input type="hidden" name="lineItemId" value="{{ position.identifier }}">
                                                                     <input type="hidden" name="fromGroupId" value="{{ groupId }}">
                                                                     <label class="visually-hidden" for="mn-md-move-{{ groupId }}-{{ position.identifier }}">{{ 'mnMultiDelivery.moveTo'|trans }}</label>
                                                                     <select class="form-select form-select-sm" id="mn-md-move-{{ groupId }}-{{ position.identifier }}" name="groupId">
-                                                                        {% for target in md.moveTargets %}
-                                                                            {% if target != groupId %}
-                                                                                <option value="{{ target }}">{{ 'mnMultiDelivery.moveTo'|trans }} {{ 'mnMultiDelivery.delivery'|trans }} {{ md.groupNumbers[target]|default('') }}</option>
-                                                                            {% endif %}
+                                                                        {% for target in mnItemTargets %}
+                                                                            <option value="{{ target }}">{{ 'mnMultiDelivery.moveTo'|trans }} {{ 'mnMultiDelivery.delivery'|trans }} {{ md.groupNumbers[target]|default('') }}</option>
                                                                         {% endfor %}
                                                                     </select>
                                                                     {% if position.quantity > 1 %}
@@ -267,16 +266,21 @@
                                 <button type="submit" class="btn btn-outline-primary btn-sm">{{ 'mnMultiDelivery.reset'|trans }}</button>
                             </form>
                         {% endif %}
-                        <form method="post" action="{{ path('frontend.mn.multi-delivery.toggle') }}">
-                            <input type="hidden" name="enabled" value="0">
-                            <button type="submit" class="btn btn-link btn-sm">
-                                {% if md.extraShippingCosts|default(0) > 0 %}
-                                    {{ 'mnMultiDelivery.toggleOffSaving'|trans({'%amount%': md.extraShippingCosts|currency}) }}
-                                {% else %}
-                                    {{ 'mnMultiDelivery.toggleOff'|trans }}
-                                {% endif %}
-                            </button>
-                        </form>
+                        {# Items that must not share a delivery: the plan can't be switched off. #}
+                        {% if md.splitRequired|default(false) %}
+                            <p class="mn-md-note">{{ 'mnMultiDelivery.splitRequired'|trans }}</p>
+                        {% else %}
+                            <form method="post" action="{{ path('frontend.mn.multi-delivery.toggle') }}">
+                                <input type="hidden" name="enabled" value="0">
+                                <button type="submit" class="btn btn-link btn-sm">
+                                    {% if md.extraShippingCosts|default(0) > 0 %}
+                                        {{ 'mnMultiDelivery.toggleOffSaving'|trans({'%amount%': md.extraShippingCosts|currency}) }}
+                                    {% else %}
+                                        {{ 'mnMultiDelivery.toggleOff'|trans }}
+                                    {% endif %}
+                                </button>
+                            </form>
+                        {% endif %}
                     </div>
                 {% endblock %}
             {% endif %}

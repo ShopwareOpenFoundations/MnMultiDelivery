@@ -1,6 +1,7 @@
 <?php declare(strict_types=1);
 
 use Mn\MultiDeliveryExample\Blocker\PreorderBlocker;
+use Mn\MultiDeliveryExample\Policy\ShipSeparatelyPolicy;
 use Mn\MultiDeliveryExample\Strategy\BulkyGoodsStrategy;
 use Mn\MultiDeliveryExample\Subscriber\ErpShipmentReference;
 use Mn\MultiDeliveryExample\Subscriber\KeepGiftCardsWithFirstDelivery;
@@ -16,6 +17,11 @@ return static function (ContainerConfigurator $container): void {
 
     $services->set(PreorderBlocker::class)
         ->tag('mn.multi_delivery.blocker');
+
+    // Products with the custom field "example_ship_separately" never share a delivery with others.
+    $services->set(ShipSeparatelyPolicy::class)
+        ->tag('mn.multi_delivery.separation')
+        ->tag('kernel.event_subscriber');
 
     $services->set(KeepGiftCardsWithFirstDelivery::class)
         ->args([['GIFT-CARD']])

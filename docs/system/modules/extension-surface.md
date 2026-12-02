@@ -1,10 +1,10 @@
 # Module: Extension surface
 _Path: src/Event, src/Strategy/DeliverySplitStrategyInterface.php, src/Policy/*Interface.php, src/Route/AbstractDeliveryPlanRoute.php, src/Resources/config/services.php (tags/decoration), Twig blocks in src/Resources/views, docs/compatibility.md, README.md "Extending", examples/MnMultiDeliveryExample, tests/Unit/Example/ExamplePluginTest.php_
 
-Paths below are relative to the plugin root (`MnMultiDelivery/`). Mapped at 1.3.0 (2026-11-17); updated for 2.0.0 (2026-11-30, FEAT-0001: public API review in `specs/public-stable-release/api-review.md`, binding promise ADR-0014) [verified].
+Paths below are relative to the plugin root (`MnMultiDelivery/`). Mapped at 1.3.0 (2026-11-17); updated for 2.0.0 (2026-11-30, FEAT-0001: public API review in `specs/public-stable-release/api-review.md`, binding promise ADR-0014) and 2.1.0 (2026-12-02: delivery separation, `DeliverySeparationInterface`) [verified].
 
 ## Responsibility
-This module is the contract between the plugin and project code. It is made of five events, four PHP interfaces or abstract classes, three service tags, two decoration points, a set of Twig blocks and data keys. It carries a written compatibility policy (`docs/compatibility.md`) and an example project plugin that is unit-tested in the main plugin's suite. [verified: files above]
+This module is the contract between the plugin and project code. It is made of five events, five PHP interfaces or abstract classes, four service tags, two decoration points, a set of Twig blocks and data keys. It carries a written compatibility policy (`docs/compatibility.md`) and an example project plugin that is unit-tested in the main plugin's suite. [verified: files above]
 It has no logic of its own. The events are dispatched from the cart, order and route code that other modules own. [verified: `grep dispatch(` results below]
 
 ## Entry points and interfaces
@@ -25,14 +25,15 @@ Stable classes carry the docblock line `Public API: stable within a major versio
 - `src/Strategy/DeliverySplitStrategyInterface.php:14`: `getName`, `isAvailable`, `allowsManualMoves`, `allowsAdjustments`, `allocate(array $roots, DeliveryPlan, SalesChannelContext): Allocation`. Tag `mn.multi_delivery.strategy`. [verified]
 - `src/Policy/SplitBlockerInterface.php:17`: `blockReason(Cart, SalesChannelContext, CartBehavior): ?string`. Tag `mn.multi_delivery.blocker`. Reason becomes snippet `mnMultiDelivery.blocked.<reason>`. [verified]
 - `src/Policy/DeliveryAddressPolicyInterface.php:16`: `isAllowed(CustomerAddressEntity, SalesChannelContext): bool`. Tag `mn.multi_delivery.address_policy`; all policies must allow. [verified]
+- `src/Policy/DeliverySeparationInterface.php` (2.1.0): `separationKeys(Cart, SalesChannelContext): array<string, string>` (top-level line item id => key, 1–64 letters, digits or dashes; left-out items unconstrained). Tag `mn.multi_delivery.separation`, consumed by the `@internal` `src/Service/DeliverySeparation.php`, which combines several policies (items share a delivery only if every policy gives the same key), divides mixed allocation groups (in `SplitDeliveryProcessor`, after the strategy and again after `DeliveryAllocationEvent`) and answers the planner's checks (`DeliveryPlanService`: `toggle(false)` refused with two or more keys, moves into a delivery of another key refused, `describe()` keys `splitRequired` and `moveTargetsByItem`). Derived group id `<group id cut to 55>-<8 hex of sha256(key)>`. Only while the cart may be split; no setting, `SplitGuard` reason, cart error or order placement changes. [verified]
 - `src/Policy/ShippingCostPolicyInterface.php:16`: `apply(DeliveryCollection, SalesChannelContext): void`. Not a tag. It is a single service, aliased to `ExtraDeliveryCostPolicy` (`src/Resources/config/services.php:98`), changed by decoration. [verified]
 - `src/Route/AbstractDeliveryPlanRoute.php:15`: `getDecorated()`, `load()`, `change(string $action, ...)`. Alias is public (`services.php:192`). Shopware's usual abstract-route decoration pattern. [verified]
 - Value types that implementers must build or read: `Allocation` (`withQuantities()` at `src/Strategy/Allocation.php:50`), `DeliveryGroup`, `RootItem` (all `final`, marked public), `DeliveryPlan`, `DeliveryGroupInfo`, `DeliveryPlanRouteResponse`. [verified]
 
 ### Tags and service wiring (`src/Resources/config/services.php`) [verified]
 - Strategy tag priorities: manual 300, availability 200, deliveryTime 150, warehouse 100 (`:75-84`). Higher priority is listed higher for customers (README l.~246). The example uses 120.
-- `StrategyRegistry`, `SplitGuard` and `DeliveryAddressPolicies` consume `tagged_iterator(...)` (`:72, :87, :94`).
-- The header comment (`:57-64`) lists the five extension points and matches the README table.
+- `StrategyRegistry`, `SplitGuard`, `DeliveryAddressPolicies` and `DeliverySeparation` (2.1.0) consume `tagged_iterator(...)`.
+- The header comment lists the six extension points and matches the README table.
 - Cart processor and collector tags at priority -5050, "between DeliveryProcessor (-5000) and PromotionDeliveryProcessor (-5100)" (`:100-114`). This is an ordering contract that project plugins may rely on, but it is not in the policy. [inferred]
 - Not extension points, but decorating Shopware: `SeparateOrderCartOrderRoute` decorates `CartOrderRoute` (`:133-134`).
 - Policy decoration: `->decorate(SameCountryAddressPolicy::class)` is documented to "take over its tag" (README l.~296). [inferred: relies on Symfony decoration moving tags; no test covers it]
@@ -79,7 +80,7 @@ A typical change [verified from code, README and CHANGELOG]:
 - CHANGELOG states API additions in minor versions (`DeliveryPlanService::setGroupAddress()`, `DeliveryAddressPolicies::isCountryAllowed()`, 1.3.0), consistent with the policy.
 
 ## Tests
-- `tests/Unit/Example/ExamplePluginTest.php` (4 tests, `#[CoversNothing]`). `tests/bootstrap.php:26` autoloads `Mn\MultiDeliveryExample\` from `examples/.../src`, and `phpstan.neon.dist:6` analyses the example (PHPStan level 8 per policy). [verified]
+- `tests/Unit/Example/ExamplePluginTest.php` (6 tests, `#[CoversNothing]`). `tests/bootstrap.php:26` autoloads `Mn\MultiDeliveryExample\` from `examples/.../src`, and `phpstan.neon.dist:6` analyses the example (PHPStan level 8 per policy). [verified]
 - Event dispatch points are covered: allocation and built events in `tests/Unit/Cart/SplitDeliveryProcessorTest.php:75,90`, plan-changed in `tests/Unit/Service/DeliveryPlanServiceTest.php:34`, separate-orders-placed in `tests/Unit/SeparateOrder/SeparateOrderCartOrderRouteTest.php:177`, allocation in `tests/Integration/SplitCartTest.php:60`, converted in `tests/Integration/OrderConversionTest.php`. Custom address and cost policies are exercised with anonymous classes or mocks in `SplitDeliveryProcessorTest.php:106-153`. [verified]
 - Run: `composer test` in the plugin without a shop, or phpunit unit/integration testsuites per README l.397-425 and `.github/workflows/tests.yml:38,67`. Not run here (no PHP). [verified from docs]
 - No test found that: decorates `AbstractDeliveryPlanRoute` or `ShippingCostPolicyInterface` through the container, checks the DI tags or priorities, or checks that every class named in `compatibility.md` carries the public docblock or `@internal`. [verified by grep; absence is inferred]
@@ -90,6 +91,7 @@ A typical change [verified from code, README and CHANGELOG]:
 | `DeliverySplitStrategyInterface` + tag | `BulkyGoodsStrategy` | yes (`testBulkyItemsShipByFreight`) |
 | `DeliveryAllocationEvent` | `KeepGiftCardsWithFirstDelivery` | yes |
 | `SplitBlockerInterface` + tag | `PreorderBlocker` | yes |
+| `DeliverySeparationInterface` + tag (2.1.0) | `ShipSeparatelyPolicy` (custom field `example_ship_separately`; also allows the field in stored carts via `CartBeforeSerializationEvent`) | yes (`testDangerousGoodsShipSeparately`; installed in the integration shop: `tests/Integration/DeliverySeparationTest.php`) |
 | `SplitOrderConvertedEvent` | `ErpShipmentReference` | yes |
 | Twig block `component_mn_multi_delivery_item_title` | `src/Resources/views/storefront/component/mn-multi-delivery/planner.html.twig` | no (rendering not tested) |
 | Snippets (`strategies`, `strategyHints`, `groups`, `blocked`) | `src/Resources/snippet/*.json` | no |
@@ -98,7 +100,7 @@ A typical change [verified from code, README and CHANGELOG]:
 | `ShippingCostPolicyInterface` decoration | not shown | no |
 | `AbstractDeliveryPlanRoute` decoration | not shown | no |
 | Mail, admin card override, JS `updated` event, Rule Builder | not shown | no |
-Summary: 2 of 5 events, 2 of 3 tags, 0 of 2 decoration points and 1 Twig block are exercised. README says the example "shows most of these extension points" (l.~192). That is only partly true. [verified]
+Summary: 2 of 5 events, 3 of 4 tags, 0 of 2 decoration points and 1 Twig block are exercised. README says the example "shows most of these extension points" (l.~192). That is only partly true. [verified]
 
 ## Hotspots
 Git commit counts: docs/compatibility.md 3, services.php 3 [verified, git log]. Further proxies from CHANGELOG [inferred]:

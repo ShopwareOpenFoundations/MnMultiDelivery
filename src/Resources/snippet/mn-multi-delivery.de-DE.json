@@ -5,6 +5,7 @@
         "toggle": "In mehrere Lieferungen aufteilen",
         "toggleOff": "Alles zusammen liefern",
         "toggleOffSaving": "Alles zusammen liefern und %amount% Versandkosten sparen",
+        "splitRequired": "Einige Artikel müssen getrennt versandt werden, daher kann diese Bestellung nicht in einer Lieferung versandt werden.",
         "strategy": "Wie sollen wir aufteilen?",
         "strategies": {
             "manual": "Selbst festlegen",

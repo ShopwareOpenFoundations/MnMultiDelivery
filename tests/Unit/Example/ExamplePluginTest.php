@@ -11,6 +11,7 @@ use Mn\MultiDelivery\Strategy\Allocation;
 use Mn\MultiDelivery\Strategy\DeliveryGroup;
 use Mn\MultiDelivery\Tests\Fixtures;
 use Mn\MultiDeliveryExample\Blocker\PreorderBlocker;
+use Mn\MultiDeliveryExample\Policy\ShipSeparatelyPolicy;
 use Mn\MultiDeliveryExample\Strategy\BulkyGoodsStrategy;
 use Mn\MultiDeliveryExample\Subscriber\ErpShipmentReference;
 use Mn\MultiDeliveryExample\Subscriber\KeepGiftCardsWithFirstDelivery;
@@ -65,6 +66,24 @@ class ExamplePluginTest extends TestCase
         $cart->add($item);
 
         static::assertSame('preorder', (new PreorderBlocker())->blockReason($cart, Generator::generateSalesChannelContext(), new CartBehavior()));
+    }
+
+    public function testDangerousGoodsShipSeparately(): void
+    {
+        $cart = new Cart('token');
+        $cart->add(new LineItem('paint', LineItem::PRODUCT_LINE_ITEM_TYPE, 'paint', 1));
+        $cart->add(new LineItem('brush', LineItem::PRODUCT_LINE_ITEM_TYPE, 'brush', 2));
+        $cart->add(new LineItem('voucher', LineItem::PROMOTION_LINE_ITEM_TYPE, 'voucher', 1));
+        $policy = new ShipSeparatelyPolicy();
+        $context = Generator::generateSalesChannelContext();
+
+        static::assertSame([], $policy->separationKeys($cart, $context), 'inert without the custom field');
+
+        $paint = $cart->get('paint');
+        static::assertNotNull($paint);
+        $paint->setPayloadValue('customFields', ['example_ship_separately' => true]);
+
+        static::assertSame(['paint' => 'separate', 'brush' => 'regular'], $policy->separationKeys($cart, $context));
     }
 
     public function testEveryDeliveryGetsAnErpReference(): void

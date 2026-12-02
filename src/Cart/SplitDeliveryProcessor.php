@@ -8,6 +8,7 @@ use Mn\MultiDelivery\Event\DeliveryAllocationEvent;
 use Mn\MultiDelivery\Event\SplitDeliveriesBuiltEvent;
 use Mn\MultiDelivery\Policy\DeliveryAddressPolicies;
 use Mn\MultiDelivery\Policy\ShippingCostPolicyInterface;
+use Mn\MultiDelivery\Service\DeliverySeparation;
 use Mn\MultiDelivery\Service\SplitGuard;
 use Mn\MultiDelivery\Service\SplitSettings;
 use Mn\MultiDelivery\Strategy\Allocation;
@@ -57,7 +58,10 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  *
  * Extension points, in order: the strategy (DeliverySplitStrategyInterface),
  * DeliveryAllocationEvent, the address policies, the shipping cost policy
- * and SplitDeliveriesBuiltEvent.
+ * and SplitDeliveriesBuiltEvent. The separation policies
+ * (DeliverySeparationInterface) divide mixed groups after the strategy
+ * (so adjustments may target the divided groups) and again after
+ * DeliveryAllocationEvent (so no listener can undo it).
  *
  * @internal use the extension points above; the processor itself may change
  */
@@ -82,6 +86,7 @@ class SplitDeliveryProcessor implements CartProcessorInterface, CartDataCollecto
         private readonly ShippingCostPolicyInterface $shippingCostPolicy,
         private readonly DeliveryAddressPolicies $addressPolicies,
         private readonly EventDispatcherInterface $dispatcher,
+        private readonly DeliverySeparation $separation = new DeliverySeparation(),
     ) {
     }
 
@@ -152,13 +157,14 @@ class SplitDeliveryProcessor implements CartProcessorInterface, CartDataCollecto
             return;
         }
 
+        $keys = $this->separation->keys($toCalculate, $context);
         $strategy = $this->strategies->get($plan->getStrategy(), $context);
-        $allocation = $strategy->allocate($roots, $plan, $context);
+        $allocation = $this->separation->separate($strategy->allocate($roots, $plan, $context), $roots, $keys);
         if ($strategy->allowsAdjustments()) {
             $allocation = $this->applyAdjustments($allocation, $plan->getAdjustments($strategy->getName()), $roots);
         }
         $event = new DeliveryAllocationEvent($allocation, $roots, $strategy->getName(), $plan, $toCalculate, $context);
-        $allocation = $this->dispatcher->dispatch($event)->getAllocation();
+        $allocation = $this->separation->separate($this->dispatcher->dispatch($event)->getAllocation(), $roots, $keys);
 
         /** @var array<string, array{address?: ?string, shippingMethod?: true}> $fallbacks */
         $fallbacks = [];

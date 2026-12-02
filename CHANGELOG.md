@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.1.0
+
+- **Delivery separation, a new extension point:** project plugins name top-level cart items that must never share a delivery (dangerous goods, items from different stock owners, …) with the new interface `Mn\MultiDelivery\Policy\DeliverySeparationInterface` (`separationKeys()`: line item id => separation key), tagged `mn.multi_delivery.separation`. While the cart may be split and the plan is on:
+  - every delivery holding items of two or more keys is divided into one delivery per key, under every rule, after the rule ran and again after `DeliveryAllocationEvent` listeners, so no listener undoes it. The key of the delivery's first keyed item keeps the delivery's id, address and shipping method; the other keys get derived group ids `<group id cut to 55 characters>-<8 hex characters of sha256(key)>` (a new public group id format);
+  - with two or more keys in the cart, the customer can't switch the plan off: `DeliveryPlanService::toggle(false)` and the Store API's `toggle` with `enabled: false` are refused like any refused input (`200`, plan unchanged, `DeliveryPlanChangedEvent` still dispatched), and the planner hides *Ship everything together* and says why (new snippet `mnMultiDelivery.splitRequired`, EN/DE);
+  - a move into a delivery holding items of another key is refused; with the manual rule the first delivery always accepts.
+  - Nothing else changes: no setting is overridden, the plan is never switched on, no cart error is added, and orders are placed as before. Without a separation policy, everything behaves as in 2.0.0.
+- **New planner state fields** (`DeliveryPlanService::describe()`, Store API `GET /store-api/checkout/multi-delivery`, confirm page data): `splitRequired` (bool) and `moveTargetsByItem` (line item id => the group ids of `moveTargets` that item may be moved to). The storefront planner offers per item only those targets.
+- **Example plugin:** `ShipSeparatelyPolicy` keeps products with the custom field `example_ship_separately` out of other products' deliveries; inert unless the field is set. It also allows that custom field in stored carts (`CartBeforeSerializationEvent`), which a policy reading product custom fields from the line item payload needs.
+- **New tests:** unit tests for the separation (division, id format, several policies, adjustments to derived groups, listeners re-mixing keys, also in derived groups of long group ids, refused toggle and moves, `moveTargetsByItem`) and integration tests with the example plugin installed (two deliveries and two orders with every delivery as its own order, nothing split with the plan off or the plugin switched off, refused toggle and move through the Store API).
+
+**Upgrade:** `composer update mnaczenski/multi-delivery`, `bin/console plugin:update MnMultiDelivery`, `bin/console cache:clear`. Nothing to configure; no storefront or administration rebuild (Twig only).
+
 ## 2.0.0
 
 First Composer release, as the package `mnaczenski/multi-delivery` (before: `mn/multi-delivery`, never published on Packagist). The plugin name `MnMultiDelivery`, the PHP namespace `Mn\MultiDelivery` and every public identifier are unchanged; settings and order data stay. No new features.

@@ -32,7 +32,7 @@
                     "Multi Delivery"
                 ],
                 "summary": "Turn splitting on or off",
-                "description": "Turns the delivery plan on or off for the current cart. A missing enabled counts as false. A refused input is not an error: the response is 200 with the recalculated cart and an unchanged plan. While Multi Delivery is switched off for the sales channel, every action returns the unchanged cart.",
+                "description": "Turns the delivery plan on or off for the current cart. A missing enabled counts as false. Refused (since 2.1.0): enabled false while splitRequired is true (the cart holds items that must not share a delivery). A refused input is not an error: the response is 200 with the recalculated cart and an unchanged plan. While Multi Delivery is switched off for the sales channel, every action returns the unchanged cart.",
                 "operationId": "mnMultiDeliveryToggle",
                 "responses": {
                     "200": {
@@ -233,7 +233,7 @@
                     "Multi Delivery"
                 ],
                 "summary": "Move items between deliveries",
-                "description": "Moves a quantity of a top-level cart item from one delivery to another (toGroupId; the storefront form calls the target groupId). With an automatic rule this is stored as an adjustment. A quantity above what fromGroupId holds is capped. Refused: an unknown lineItemId, a fromGroupId that doesn't hold the item, a toGroupId not in moveTargets or equal to fromGroupId, or a rule that allows neither manual moves nor adjustments leave the distribution unchanged. A refused input is not an error: the response is 200 with the recalculated cart and an unchanged plan. While Multi Delivery is switched off for the sales channel, every action returns the unchanged cart.",
+                "description": "Moves a quantity of a top-level cart item from one delivery to another (toGroupId; the storefront form calls the target groupId). With an automatic rule this is stored as an adjustment. A quantity above what fromGroupId holds is capped. Refused: an unknown lineItemId, a fromGroupId that doesn't hold the item, a toGroupId not in moveTargets or equal to fromGroupId, a toGroupId not in the item's moveTargetsByItem (since 2.1.0), or a rule that allows neither manual moves nor adjustments leave the distribution unchanged. A refused input is not an error: the response is 200 with the recalculated cart and an unchanged plan. While Multi Delivery is switched off for the sales channel, every action returns the unchanged cart.",
                 "operationId": "mnMultiDeliveryMove",
                 "responses": {
                     "200": {

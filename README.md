@@ -21,6 +21,7 @@ Lets customers split one order into several deliveries on the checkout confirm p
   - *By delivery time* (`deliveryTime`): one delivery per delivery-time band ("1–3 days", "2–3 weeks", backorders).
   - *By warehouse* (`warehouse`): one delivery per warehouse, using the same allocation logic as SwagCommercial Multi-Warehouse. Shown only when warehouses exist.
 - **Adjusting automatic splits.** After an availability or delivery-time split, customers can still move items between the deliveries, and reset to the automatic split.
+- **Items that must not share a delivery** (for project plugins): a [separation policy](#keeping-items-apart) keeps them in different deliveries under every rule, and customers can't ship everything together then.
 - **Separate orders** (optional), in two modes: *hybrid* places only deliveries to other countries as separate orders, which Shopware calculates for that country (VAT, prices, shipping rules); *every delivery* places each delivery as an order of its own. See [Deliveries to other countries](#deliveries-to-other-countries).
 - **Merchant settings** per sales channel: which rules are offered, the default rule, automatic splitting, delivery-time grouping, and the shipping costs of additional deliveries (charge each, free, or capped at a flat price).
 - **Order**: one `order_delivery` per delivery, each with its own address. The delivery's group, label and warehouse are stored in `customFields.mn_multi_delivery`.
@@ -190,6 +191,8 @@ All routes need a logged-in customer (guests included; otherwise `403`) and use 
 | `adjusted` | the customer has moved items within the automatic split, so `reset` is available |
 | `manualGroups` | the deliveries the customer added |
 | `moveTargets` | the [group ids](#delivery-groups) items can be moved to |
+| `moveTargetsByItem` | per line item id, the `moveTargets` that item may be moved to (without a [separation policy](#keeping-items-apart): all of them) |
+| `splitRequired` | the cart holds items that must not share a delivery and the plan is on: `toggle` with `enabled: false` is refused |
 | `groupNumbers` | the display number per group id |
 | `shippingCountryId` | the shipping country |
 | `addressIds` | the addresses a delivery may use; with separate orders also addresses in other countries |
@@ -200,7 +203,7 @@ All routes need a logged-in customer (guests included; otherwise `403`) and use 
 - When the cart is split (two or more deliveries), each delivery in the cart response carries `extensions.mnDeliveryGroup.groupId`; a cart with a single delivery has no `mnDeliveryGroup`.
 - Maps in the planner state that are empty (for example `plan.groups` or `plan.assignments`) arrive as empty JSON lists (`[]`), not as objects.
 - `move` with `quantity` 0 (or without `quantity`) moves the whole quantity. The Store API names the target `toGroupId`; the storefront planner's form names it `groupId`.
-- **Refused input is not an error:** every action answers `200` with the recalculated cart and leaves the plan as it was: an unknown rule, a group the planner doesn't show, a sixth added delivery, an unknown line item or move target, and `remove-group` with an id that isn't a delivery the customer added (such as `main`). Some inputs are adjusted instead of refused: an `addressId` or `shippingMethodId` that isn't a 32-character lowercase hex id is stored as null (the cart's shipping address or method), `toggle` without `enabled` turns the plan off, and move quantities are capped at what the delivery holds. The full list per action: [compatibility policy, Store API](docs/compatibility.md#store-api).
+- **Refused input is not an error:** every action answers `200` with the recalculated cart and leaves the plan as it was: an unknown rule, a group the planner doesn't show, a sixth added delivery, an unknown line item or move target, a move target holding items that must not share a delivery with the item, `toggle` with `enabled: false` while `splitRequired` is true, and `remove-group` with an id that isn't a delivery the customer added (such as `main`). Some inputs are adjusted instead of refused: an `addressId` or `shippingMethodId` that isn't a 32-character lowercase hex id is stored as null (the cart's shipping address or method), `toggle` without `enabled` turns the plan off (unless `splitRequired`), and move quantities are capped at what the delivery holds. The full list per action: [compatibility policy, Store API](docs/compatibility.md#store-api).
 - `DeliveryPlanChangedEvent` is dispatched after every action, also after a refused one.
 - A delivery whose address can't be used (deleted, not the customer's, or rejected by the [address policies](#blocking-addresses-shipping-costs)) keeps the shipping address, and the cart gets the error `mn-multi-delivery-address-blocked`, which blocks the order until the customer picks another address. A delivery whose shipping method is unavailable (inactive, not assigned to the sales channel, deleted) ships with the main delivery's method, and the cart gets the warning `mn-multi-delivery-shipping-method-changed`. This follows Shopware's own behaviour for the order's address and shipping method. Both carry `delivery` (the number shown in the planner) and `groupId` in their parameters; the storefront shows them as the snippets `checkout.mn-multi-delivery-address-blocked` and `checkout.mn-multi-delivery-shipping-method-changed`.
 - When splitting is turned off for the sales channel, every change returns the unchanged cart.
@@ -258,7 +261,7 @@ Test coverage and verification:
 
 This section shows how to use the public API; the binding list of what is public, and the rules that come with it, is the [compatibility policy](docs/compatibility.md). Public API stays compatible within a major version; classes marked `@internal` can change in any release. Services such as `DeliveryPlanService`, `SplitGuard`, `SplitSettings` and `DeliveryAddressPolicies` are called, not subclassed: get them from the container (their constructors are internal). Built-in implementations (the four rules, `SameCountryAddressPolicy`, `ExtraDeliveryCostPolicy`, `DeliveryPlanRoute`) can be replaced through their interface or service id, but the classes themselves may change.
 
-The [example project plugin](examples/MnMultiDeliveryExample) shows several of these extension points working together: a splitting rule, a blocker, `DeliveryAllocationEvent`, `SplitOrderConvertedEvent` and a Twig block. The snippets below are taken from it, shortened.
+The [example project plugin](examples/MnMultiDeliveryExample) shows several of these extension points working together: a splitting rule, a blocker, a separation policy, `DeliveryAllocationEvent`, `SplitOrderConvertedEvent` and a Twig block. The snippets below are taken from it, shortened.
 
 | You want to … | Use |
 |---|---|
@@ -266,6 +269,7 @@ The [example project plugin](examples/MnMultiDeliveryExample) shows several of t
 | change a split after the rule ran | `DeliveryAllocationEvent` |
 | change or cancel the built deliveries | `SplitDeliveriesBuiltEvent` |
 | forbid splitting for some carts | `SplitBlockerInterface`, tag `mn.multi_delivery.blocker` |
+| keep items out of the same delivery | [`DeliverySeparationInterface`](#keeping-items-apart), tag `mn.multi_delivery.separation` |
 | decide which addresses a delivery may use | `DeliveryAddressPolicyInterface`, tag `mn.multi_delivery.address_policy` |
 | check an address or a country against every address policy | `DeliveryAddressPolicies` (`isAllowed()`, `isCountryAllowed()`) |
 | price additional deliveries differently | decorate `ShippingCostPolicyInterface` |
@@ -384,6 +388,41 @@ $services->set(MyShippingCostPolicy::class)
     ->args([service('.inner')]);
 ```
 
+### Keeping items apart
+
+Some items must never share a delivery (dangerous goods, items from different stock owners, …). A separation policy names them with a key per top-level cart item; items with different keys never end up in one delivery, whatever the rule, the customer's moves or `DeliveryAllocationEvent` listeners do.
+
+```php
+/** Dangerous goods (product custom field "example_ship_separately") ship separately. */
+class ShipSeparatelyPolicy implements DeliverySeparationInterface
+{
+    public function separationKeys(Cart $cart, SalesChannelContext $context): array
+    {
+        $products = $cart->getLineItems()->filterType(LineItem::PRODUCT_LINE_ITEM_TYPE);
+        $separate = $products->filter(static fn (LineItem $item) => ($item->getPayload()['customFields']['example_ship_separately'] ?? false) === true);
+        if ($separate->count() === 0) {
+            return [];
+        }
+        $keys = [];
+        foreach ($products as $item) {
+            $keys[$item->getId()] = $separate->has($item->getId()) ? 'separate' : 'regular';
+        }
+
+        return $keys;
+    }
+}
+```
+
+```php
+$services->set(ShipSeparatelyPolicy::class)->tag('mn.multi_delivery.separation');
+```
+
+- **Keys:** top-level line item id => key (1–64 letters, digits or dashes; an invalid key throws). Items that no registered policy keys are unconstrained. With several policies, two items share a delivery only if every policy gives them the same key: an item one policy leaves out is kept apart from the items that policy keys (a missing key counts as its own value).
+- **Splitting:** while the plan is on and the cart may be split, every delivery holding items of two or more keys is divided into one delivery per key, after the rule ran and again after `DeliveryAllocationEvent`. The key of the delivery's first keyed item (in cart order) keeps the delivery's id, address and shipping method, together with the unkeyed items; each other key gets a [derived group](#delivery-groups).
+- **The customer:** with two or more keys in the cart, *Ship everything together* is hidden and `toggle` with `enabled: false` is refused (`splitRequired` in the planner state). Items can only be moved to deliveries without items of another key (`moveTargetsByItem`); with the manual rule the first delivery accepts every key, and the item then goes to the delivery of its key (it isn't offered to an item that is already there). Both apply only while the plan is on and the cart may be split.
+- **Nothing else changes:** settings aren't overridden (with the plan off, or `autoSplit` off and the customer not splitting, nothing is split), the plan is never switched on, no cart error is added, and orders are placed as before. If such a cart must not be ordered unseparated, decide that in your plugin, for example with a cart validator using `SplitGuard` and `SplitSettings`.
+- Called on every cart calculation: keep it fast. Product custom fields you read from the line item payload must be allowed in stored carts (`CartBeforeSerializationEvent::addCustomFieldToAllowList()`, or the custom field's *available in the shopping cart* option), otherwise Shopware drops them when the cart is stored; the example does this.
+
 ### Store API
 
 ```php
@@ -465,6 +504,7 @@ In the plain-text version, end every text line with output (`{{ }}`), not a tag:
 | `availability` | `now`, `later` | `now`, `later` |
 | `deliveryTime` | `time-1`, `time-2`, … in date order | band number |
 | `warehouse` | `wh-<warehouse id>`; `main` for what no warehouse covers (non-product items, bundles, remaining quantities) | warehouse name; `main` |
+| any, with a [separation policy](#keeping-items-apart) | `<group id cut to 55 characters>-<first 8 hex characters of sha256(key)>` for the items of each further key divided off a group (with several policies, `key` is their keys in tag order joined by `\|`, an empty entry for a missing key, trailing empty entries left out) | the source group's label |
 
 ## Development
 

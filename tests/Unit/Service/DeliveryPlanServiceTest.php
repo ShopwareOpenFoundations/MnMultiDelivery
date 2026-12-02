@@ -7,7 +7,9 @@ use PHPUnit\Framework\TestCase;
 use Mn\MultiDelivery\Cart\DeliveryPlan;
 use Mn\MultiDelivery\Cart\SplitDeliveryProcessor;
 use Mn\MultiDelivery\Event\DeliveryPlanChangedEvent;
+use Mn\MultiDelivery\Policy\DeliverySeparationInterface;
 use Mn\MultiDelivery\Service\DeliveryPlanService;
+use Mn\MultiDelivery\Service\DeliverySeparation;
 use Mn\MultiDelivery\Service\SplitGuard;
 use Mn\MultiDelivery\Strategy\AvailabilityStrategy;
 use Mn\MultiDelivery\Strategy\ManualStrategy;
@@ -17,6 +19,7 @@ use Shopware\Core\Checkout\Cart\Cart;
 use Shopware\Core\Checkout\Cart\Delivery\Struct\DeliveryCollection;
 use Shopware\Core\Checkout\Cart\LineItem\LineItem;
 use Shopware\Core\Checkout\Cart\SalesChannel\CartService;
+use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Shopware\Core\Test\Generator;
 use Shopware\Core\Test\Stub\SystemConfigService\StaticSystemConfigService;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -210,6 +213,100 @@ class DeliveryPlanServiceTest extends TestCase
         static::assertSame(['main', $second, $third], $view['moveTargets']);
     }
 
+    public function testTheCustomerCantShipItemsOfTwoKeysTogether(): void
+    {
+        $events = [];
+        $this->dispatcher->addListener(DeliveryPlanChangedEvent::class, static function (DeliveryPlanChangedEvent $event) use (&$events): void {
+            $events[] = $event->getAction();
+        });
+        $plan = new DeliveryPlan(true, 'manual');
+        $cart = $this->cart($plan, ['main' => ['sofa' => 1], 'main-1a2b3c4d' => ['chair' => 1]]);
+
+        $this->service($cart, ['sofa' => 'k1', 'chair' => 'k2'])->toggle(Generator::generateSalesChannelContext(), false);
+
+        static::assertTrue($plan->isEnabled(), 'refused');
+        static::assertSame(['toggle'], $events, 'the event is still dispatched');
+        static::assertTrue($this->service($cart, ['sofa' => 'k1', 'chair' => 'k2'])->describe($cart, Generator::generateSalesChannelContext())['splitRequired']);
+
+        $this->service($cart, ['sofa' => 'k1', 'chair' => 'k1'])->toggle(Generator::generateSalesChannelContext(), false);
+
+        static::assertFalse($plan->isEnabled(), 'one key: accepted');
+    }
+
+    public function testAMoveIntoADeliveryOfAnotherKeyIsRefused(): void
+    {
+        $plan = new DeliveryPlan(true, 'availability');
+        $cart = $this->cart($plan, ['now' => ['sofa' => 1, 'lamp' => 1], 'later' => ['chair' => 3]]);
+        $service = $this->service($cart, ['sofa' => 'k1', 'chair' => 'k2']);
+        $context = Generator::generateSalesChannelContext();
+
+        $service->move($context, 'sofa', 'now', 'later', 1);
+        static::assertSame([], $plan->getAdjustments('availability'));
+
+        $service->move($context, 'lamp', 'now', 'later', 1);
+        static::assertSame(['lamp' => ['later' => 1]], $plan->getAdjustments('availability'), 'unkeyed items move anywhere');
+    }
+
+    public function testWithTheManualRuleTheFirstDeliveryAlwaysAccepts(): void
+    {
+        $plan = new DeliveryPlan(true, 'manual');
+        $second = $plan->addManualGroup();
+        $plan->setAssignments('chair', [$second => 2]);
+        $cart = $this->cart($plan, ['main' => ['sofa' => 1], $second => ['chair' => 2]]);
+        $service = $this->service($cart, ['sofa' => 'k1', 'chair' => 'k2']);
+        $context = Generator::generateSalesChannelContext();
+
+        $service->move($context, 'sofa', 'main', $second, 1);
+        static::assertSame(['chair' => [$second => 2]], $plan->getAssignments(), 'the added delivery holds another key');
+
+        $service->move($context, 'chair', $second, 'main', 0);
+        static::assertSame(['chair' => []], $plan->getAssignments());
+    }
+
+    public function testDeliveriesDividedOffTheFirstOneCountAsTheFirstOne(): void
+    {
+        $plan = new DeliveryPlan(true, 'manual');
+        $second = $plan->addManualGroup();
+        $derived = DeliverySeparation::derivedId('main', 'k2');
+        $cart = $this->cart($plan, ['main' => ['sofa' => 1], $derived => ['chair' => 3]]);
+
+        $this->service($cart, ['sofa' => 'k1', 'chair' => 'k2'])->move(Generator::generateSalesChannelContext(), 'chair', $derived, $second, 1);
+
+        static::assertSame(['chair' => [$second => 1]], $plan->getAssignments());
+    }
+
+    public function testDescribeListsTheAllowedTargetsPerItem(): void
+    {
+        $plan = new DeliveryPlan(true, 'availability');
+        $cart = $this->cart($plan, ['now' => ['sofa' => 1, 'lamp' => 1], 'later' => ['chair' => 3]]);
+        $context = Generator::generateSalesChannelContext();
+
+        $view = $this->service($cart, ['sofa' => 'k1', 'chair' => 'k2'])->describe($cart, $context);
+
+        static::assertSame(['now', 'later'], $view['moveTargets']);
+        static::assertSame(['sofa' => ['now'], 'lamp' => ['now', 'later'], 'chair' => ['later']], $view['moveTargetsByItem']);
+
+        $unconstrained = $this->service($cart)->describe($cart, $context);
+        static::assertSame(['sofa' => ['now', 'later'], 'lamp' => ['now', 'later'], 'chair' => ['now', 'later']], $unconstrained['moveTargetsByItem']);
+        static::assertFalse($unconstrained['splitRequired']);
+    }
+
+    public function testTheFirstDeliveryIsNotOfferedToItemsAlreadyDividedOffIt(): void
+    {
+        $plan = new DeliveryPlan(true, 'manual');
+        $second = $plan->addManualGroup();
+        $derived = DeliverySeparation::derivedId('main', 'k2');
+        $cart = $this->cart($plan, ['main' => ['sofa' => 1], $derived => ['chair' => 3]]);
+        $service = $this->service($cart, ['sofa' => 'k1', 'chair' => 'k2']);
+
+        static::assertSame(['sofa' => ['main', $second], 'chair' => [$second]], $service->describe($cart, Generator::generateSalesChannelContext())['moveTargetsByItem']);
+
+        $plan->setEnabled(false);
+        $view = $service->describe($cart, Generator::generateSalesChannelContext());
+        static::assertSame(['sofa' => ['main', $second], 'chair' => ['main', $second]], $view['moveTargetsByItem'], 'plan off: no separation, like move()');
+        static::assertFalse($view['splitRequired']);
+    }
+
     /**
      * @param array<string, array<string, int>> $deliveries group id => [line item id => quantity]
      */
@@ -235,7 +332,10 @@ class DeliveryPlanServiceTest extends TestCase
         return $cart;
     }
 
-    private function service(Cart $cart): DeliveryPlanService
+    /**
+     * @param array<string, string>|null $keys separation keys of one policy; null: no policy
+     */
+    private function service(Cart $cart, ?array $keys = null): DeliveryPlanService
     {
         $cartService = $this->createMock(CartService::class);
         $cartService->method('getCart')->willReturn($cart);
@@ -248,6 +348,20 @@ class DeliveryPlanServiceTest extends TestCase
             new StrategyRegistry([new ManualStrategy(), new AvailabilityStrategy()], $settings),
             $settings,
             $this->dispatcher,
+            null,
+            new DeliverySeparation($keys === null ? [] : [new class($keys) implements DeliverySeparationInterface {
+                /**
+                 * @param array<string, string> $keys
+                 */
+                public function __construct(private readonly array $keys)
+                {
+                }
+
+                public function separationKeys(Cart $cart, SalesChannelContext $context): array
+                {
+                    return $this->keys;
+                }
+            }]),
         );
     }
 }
