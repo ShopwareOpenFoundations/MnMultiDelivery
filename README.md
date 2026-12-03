@@ -246,7 +246,7 @@ Shopware's `OrderConverter` writes one `order_delivery` per cart delivery. The p
 Test coverage and verification:
 
 - **Not covered by automated tests:** the storefront controller behind the planner's forms, the planner's JavaScript (background updates; the plain forms work without it), the admin *Deliveries* tab and the warehouse rule (its comparison with SwagCommercial's allocation runs only by hand, see the next point). The Store API, the cart calculation and separate orders placed for real are covered by unit and integration tests.
-- **SwagCommercial compatibility is checked by hand, not in CI:** the warehouse rule and the detection of quotes and subscriptions are checked in a shop with SwagCommercial before each release. Last checked for 2.0.0: Shopware 6.7.16.0 with SwagCommercial 7.16.0 (the warehouse rule's comparison with Commercial's allocation, quote and subscription carts not split, the integration tests with Commercial installed).
+- **SwagCommercial compatibility is checked by hand, not in CI:** the warehouse rule and the detection of quotes and subscriptions are checked in a shop with SwagCommercial before each release. Last checked for 2.1.0: Shopware 6.7.16.0 with SwagCommercial 7.16.0 (the warehouse rule's comparison with Commercial's allocation, quote and subscription carts not split, the integration tests with Commercial installed).
 - **Verified on the supported versions only:** CI tests Shopware 6.7.14.0 and the newest released 6.7 at the time of the run. The 6.7 releases in between are within the supported range but aren't tested one by one; Shopware 6.6 and 6.8 aren't supported.
 
 ## Support and versions
