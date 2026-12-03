@@ -8,6 +8,7 @@ use Mn\MultiDelivery\Event\DeliveryAllocationEvent;
 use Mn\MultiDelivery\Event\SplitDeliveriesBuiltEvent;
 use Mn\MultiDelivery\Policy\DeliveryAddressPolicies;
 use Mn\MultiDelivery\Policy\ShippingCostPolicyInterface;
+use Mn\MultiDelivery\SeparateOrder\SeparateOrderSplitter;
 use Mn\MultiDelivery\Service\DeliverySeparation;
 use Mn\MultiDelivery\Service\SplitGuard;
 use Mn\MultiDelivery\Service\SplitSettings;
@@ -87,6 +88,7 @@ class SplitDeliveryProcessor implements CartProcessorInterface, CartDataCollecto
         private readonly DeliveryAddressPolicies $addressPolicies,
         private readonly EventDispatcherInterface $dispatcher,
         private readonly DeliverySeparation $separation = new DeliverySeparation(),
+        private readonly ?SeparateOrderSplitter $splitter = null,
     ) {
     }
 
@@ -182,20 +184,22 @@ class SplitDeliveryProcessor implements CartProcessorInterface, CartDataCollecto
         }
         $toCalculate->setDeliveries($split);
         $toCalculate->addArrayExtension(self::SINGLE_DELIVERY_EXTENSION, ['shippingCosts' => $base->getShippingCosts()->getTotalPrice()]);
-        $this->addFallbackErrors($toCalculate, $split, $fallbacks, $base);
+        $this->addFallbackErrors($toCalculate, $fallbacks, $base, $context);
     }
 
     /**
      * Tells the customer about deliveries whose chosen address or shipping method couldn't be used.
-     * Numbered like the planner: by position in the final deliveries.
+     * Numbered like the planner: by position in the order the checkout places the deliveries
+     * (SeparateOrderSplitter::placingOrder(); cart order unless deliveries become separate orders).
      *
      * @param array<string, array{address?: ?string, shippingMethod?: true}> $fallbacks
      */
-    private function addFallbackErrors(Cart $cart, DeliveryCollection $deliveries, array $fallbacks, Delivery $base): void
+    private function addFallbackErrors(Cart $cart, array $fallbacks, Delivery $base, SalesChannelContext $context): void
     {
         if ($fallbacks === []) {
             return;
         }
+        $deliveries = $this->splitter?->placingOrder($cart, $context) ?? $cart->getDeliveries();
         $number = 0;
         foreach ($deliveries as $delivery) {
             ++$number;

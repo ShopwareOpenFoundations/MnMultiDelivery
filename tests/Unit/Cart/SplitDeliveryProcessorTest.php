@@ -14,8 +14,10 @@ use Mn\MultiDelivery\Policy\DeliveryAddressPolicies;
 use Mn\MultiDelivery\Policy\DeliveryAddressPolicyInterface;
 use Mn\MultiDelivery\Policy\DeliverySeparationInterface;
 use Mn\MultiDelivery\Policy\ShippingCostPolicyInterface;
+use Mn\MultiDelivery\SeparateOrder\SeparateOrderSplitter;
 use Mn\MultiDelivery\Service\DeliverySeparation;
 use Mn\MultiDelivery\Service\SplitGuard;
+use Mn\MultiDelivery\Service\SplitSettings;
 use Mn\MultiDelivery\Strategy\Allocation;
 use Mn\MultiDelivery\Strategy\AvailabilityStrategy;
 use Mn\MultiDelivery\Strategy\DeliveryGroup;
@@ -26,7 +28,9 @@ use Shopware\Core\Checkout\Cart\Cart;
 use Shopware\Core\Checkout\Cart\CartBehavior;
 use Shopware\Core\Checkout\Cart\Error\Error;
 use Shopware\Core\Checkout\Cart\Delivery\DeliveryCalculator;
+use Shopware\Core\Checkout\Cart\Delivery\Struct\Delivery;
 use Shopware\Core\Checkout\Cart\Delivery\Struct\DeliveryCollection;
+use Shopware\Core\Checkout\Cart\Delivery\Struct\ShippingLocation;
 use Shopware\Core\Checkout\Cart\LineItem\CartDataCollection;
 use Shopware\Core\Checkout\Cart\LineItem\LineItem;
 use Shopware\Core\Checkout\Customer\Aggregate\CustomerAddress\CustomerAddressEntity;
@@ -267,6 +271,44 @@ class SplitDeliveryProcessorTest extends TestCase
         static::assertSame(Error::LEVEL_WARNING, $error->getLevel());
         static::assertSame(2, $error->getParameters()['delivery']);
         static::assertSame('0190a1b2c3d4e5f60718293a4b5c6d7e', $cart->getDeliveries()->last()?->getShippingMethod()->getId(), 'the main delivery\'s method');
+    }
+
+    public function testWithEveryDeliveryAsItsOwnOrderTheWarningNamesTheDeliveryByPlacingOrder(): void
+    {
+        $plan = $this->manualPlan();
+        $plan->setGroupSettings('delivery-2', null, 'cccccccccccccccccccccccccccccccc');
+        $context = $this->context();
+        $settings = Fixtures::settings(['countryMode' => SplitSettings::COUNTRY_ALL_SEPARATE, 'separateOrderPaymentHandlers' => 'PrePayment']);
+        $cart = new Cart('token');
+        $cart->add(new LineItem('sofa', LineItem::PRODUCT_LINE_ITEM_TYPE, 'sofa', 1));
+        $cart->add(new LineItem('chair', LineItem::PRODUCT_LINE_ITEM_TYPE, 'chair', 3));
+        $fixture = Fixtures::delivery('main', ['sofa' => 1, 'chair' => 3], 4.9);
+        $address = new CustomerAddressEntity();
+        $address->setId('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+        $home = new ShippingLocation($context->getShippingLocation()->getCountry(), null, $address);
+        $base = new Delivery($fixture->getPositions(), $fixture->getDeliveryDate(), $fixture->getShippingMethod(), $home, $fixture->getShippingCosts());
+        $cart->setDeliveries(new DeliveryCollection([$base]));
+        $cart->addExtension(DeliveryPlan::EXTENSION, $plan);
+
+        (new SplitDeliveryProcessor(
+            new SplitGuard(new StaticSystemConfigService(['MnMultiDelivery.config.enabled' => true])),
+            new StrategyRegistry([new ManualStrategy()], $settings),
+            $this->createMock(DeliveryCalculator::class),
+            $this->createMock(EntityRepository::class),
+            $this->createMock(EntityRepository::class),
+            $settings,
+            $this->createMock(ShippingCostPolicyInterface::class),
+            new DeliveryAddressPolicies([]),
+            new EventDispatcher(),
+            new DeliverySeparation(),
+            new SeparateOrderSplitter($settings),
+        ))->process(new CartDataCollection(), $cart, $cart, $context, new CartBehavior());
+
+        // Both deliveries stay home: "main" is the main order, placed last; delivery-2 is order 1.
+        static::assertSame(['main', 'delivery-2'], array_column($this->layout($cart), 0), 'the cart keeps its order');
+        $error = $cart->getErrors()->first();
+        static::assertInstanceOf(DeliveryShippingMethodChangedError::class, $error);
+        static::assertSame(['delivery' => 1, 'groupId' => 'delivery-2'], array_intersect_key($error->getParameters(), ['delivery' => 0, 'groupId' => 0]));
     }
 
     public function testNoErrorsWhenTheSplitIsCancelled(): void

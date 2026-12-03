@@ -45,47 +45,7 @@ class SeparateOrderSplitter
             return null;
         }
 
-        $homeCountryId = $context->getShippingLocation()->getCountry()->getId();
-        $rootOf = $this->rootIds($cart);
-        $keep = $mode === SplitSettings::COUNTRY_ALL_SEPARATE && $this->settings->separateOrderPaymentAllowed($context)
-            ? $this->mainDelivery($cart, $homeCountryId)
-            : null;
-
-        $foreign = [];
-        foreach ($cart->getDeliveries() as $delivery) {
-            $address = $delivery->getLocation()->getAddress();
-            if (!$address instanceof CustomerAddressEntity) {
-                continue;
-            }
-            $home = $delivery->getLocation()->getCountry()->getId() === $homeCountryId;
-            if ($keep === null ? $home : $delivery === $keep) {
-                continue;
-            }
-            $quantities = [];
-            foreach ($delivery->getPositions() as $position) {
-                $rootId = $rootOf[$position->getIdentifier()] ?? null;
-                if ($rootId === null) {
-                    continue;
-                }
-                $root = $cart->getLineItems()->get($rootId);
-                // Children of a container: the whole container moves.
-                $quantities[$rootId] = $position->getIdentifier() === $rootId
-                    ? ($quantities[$rootId] ?? 0) + $position->getQuantity()
-                    : (int) $root?->getQuantity();
-            }
-            if ($quantities === []) {
-                continue;
-            }
-            $info = $delivery->getExtension(DeliveryGroupInfo::EXTENSION);
-            $foreign[] = [
-                'groupId' => $info instanceof DeliveryGroupInfo ? $info->getGroupId() : DeliveryPlan::MAIN_GROUP,
-                'label' => $info instanceof DeliveryGroupInfo ? $info->getLabel() : '',
-                'address' => $address,
-                'shippingMethodId' => $delivery->getShippingMethod()->getId(),
-                'quantities' => $quantities,
-            ];
-        }
-
+        $foreign = $this->separateGroups($cart, $context, $mode);
         if ($foreign === []) {
             return null;
         }
@@ -125,6 +85,86 @@ class SeparateOrderSplitter
         }
 
         return new SeparateOrderSplit($main, $parts);
+    }
+
+    /**
+     * The cart's deliveries in the order the checkout places their orders:
+     * the deliveries that become separate orders first, in cart order, then
+     * those that stay in the main order, which is placed last. The planner
+     * numbers deliveries and the cart errors refer to them in this order, so
+     * "Delivery n" is the n-th order of the checkout when every delivery is
+     * its own order. In cart order when no delivery becomes a separate order
+     * or the payment method doesn't allow separate orders (nothing is placed
+     * then).
+     *
+     * @return list<Delivery>
+     */
+    public function placingOrder(Cart $cart, SalesChannelContext $context): array
+    {
+        $deliveries = array_values($cart->getDeliveries()->getElements());
+        $mode = $this->settings->countryMode($context);
+        if ($mode === SplitSettings::COUNTRY_SAME || !$this->settings->separateOrderPaymentAllowed($context)) {
+            return $deliveries;
+        }
+
+        $separate = array_column($this->separateGroups($cart, $context, $mode), 'delivery');
+        if ($separate === []) {
+            return $deliveries;
+        }
+
+        return [...$separate, ...array_values(array_filter($deliveries, static fn (Delivery $delivery) => !\in_array($delivery, $separate, true)))];
+    }
+
+    /**
+     * The deliveries that become separate orders, in cart order, with what their carts need.
+     *
+     * @return list<array{delivery: Delivery, groupId: string, label: string, address: CustomerAddressEntity, shippingMethodId: string, quantities: array<string, int>}>
+     */
+    private function separateGroups(Cart $cart, SalesChannelContext $context, string $mode): array
+    {
+        $homeCountryId = $context->getShippingLocation()->getCountry()->getId();
+        $rootOf = $this->rootIds($cart);
+        $keep = $mode === SplitSettings::COUNTRY_ALL_SEPARATE && $this->settings->separateOrderPaymentAllowed($context)
+            ? $this->mainDelivery($cart, $homeCountryId)
+            : null;
+
+        $foreign = [];
+        foreach ($cart->getDeliveries() as $delivery) {
+            $address = $delivery->getLocation()->getAddress();
+            if (!$address instanceof CustomerAddressEntity) {
+                continue;
+            }
+            $home = $delivery->getLocation()->getCountry()->getId() === $homeCountryId;
+            if ($keep === null ? $home : $delivery === $keep) {
+                continue;
+            }
+            $quantities = [];
+            foreach ($delivery->getPositions() as $position) {
+                $rootId = $rootOf[$position->getIdentifier()] ?? null;
+                if ($rootId === null) {
+                    continue;
+                }
+                $root = $cart->getLineItems()->get($rootId);
+                // Children of a container: the whole container moves.
+                $quantities[$rootId] = $position->getIdentifier() === $rootId
+                    ? ($quantities[$rootId] ?? 0) + $position->getQuantity()
+                    : (int) $root?->getQuantity();
+            }
+            if ($quantities === []) {
+                continue;
+            }
+            $info = $delivery->getExtension(DeliveryGroupInfo::EXTENSION);
+            $foreign[] = [
+                'delivery' => $delivery,
+                'groupId' => $info instanceof DeliveryGroupInfo ? $info->getGroupId() : DeliveryPlan::MAIN_GROUP,
+                'label' => $info instanceof DeliveryGroupInfo ? $info->getLabel() : '',
+                'address' => $address,
+                'shippingMethodId' => $delivery->getShippingMethod()->getId(),
+                'quantities' => $quantities,
+            ];
+        }
+
+        return $foreign;
     }
 
     /**

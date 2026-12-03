@@ -57,7 +57,9 @@
                 {% set shownGroups = [] %}
                 {% block component_mn_multi_delivery_list %}
                     <div class="mn-md-delivery">
-                        {% for delivery in page.cart.deliveries %}
+                        {# In the order of md.groupNumbers: the order the checkout places the deliveries #}
+                        {% set mnDeliveries = page.cart.deliveries|sort((a, b) => md.groupNumbers[a.extensions.mnDeliveryGroup.groupId|default('main')]|default(0) <=> md.groupNumbers[b.extensions.mnDeliveryGroup.groupId|default('main')]|default(0)) %}
+                        {% for delivery in mnDeliveries %}
                             {% set info = delivery.extensions.mnDeliveryGroup|default(null) %}
                             {% set groupId = info ? info.groupId : 'main' %}
                             {% set groupNumber = md.groupNumbers[groupId]|default(loop.index) %}

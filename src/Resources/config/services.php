@@ -115,6 +115,7 @@ return static function (ContainerConfigurator $container): void {
             service(DeliveryAddressPolicies::class),
             service('event_dispatcher'),
             service(DeliverySeparation::class),
+            service(SeparateOrderSplitter::class),
         ])
         ->tag('shopware.cart.processor', ['priority' => -5050])
         ->tag('shopware.cart.collector', ['priority' => -5050]);
@@ -128,6 +129,7 @@ return static function (ContainerConfigurator $container): void {
             service('event_dispatcher'),
             service(SeparateOrderCalculator::class),
             service(DeliverySeparation::class),
+            service(SeparateOrderSplitter::class),
         ]);
 
     // Deliveries to other countries as separate orders (setting countryMode)

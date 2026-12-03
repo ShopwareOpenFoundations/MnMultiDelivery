@@ -7,8 +7,10 @@ use Mn\MultiDelivery\Cart\DeliveryPlan;
 use Mn\MultiDelivery\Cart\SplitDeliveryProcessor;
 use Mn\MultiDelivery\Event\DeliveryPlanChangedEvent;
 use Mn\MultiDelivery\SeparateOrder\SeparateOrderCalculator;
+use Mn\MultiDelivery\SeparateOrder\SeparateOrderSplitter;
 use Mn\MultiDelivery\Strategy\StrategyRegistry;
 use Shopware\Core\Checkout\Cart\Cart;
+use Shopware\Core\Checkout\Cart\Delivery\Struct\Delivery;
 use Shopware\Core\Checkout\Cart\SalesChannel\CartService;
 use Shopware\Core\Framework\Struct\ArrayStruct;
 use Shopware\Core\System\Country\CountryEntity;
@@ -43,6 +45,7 @@ class DeliveryPlanService
         private readonly EventDispatcherInterface $dispatcher,
         private readonly ?SeparateOrderCalculator $separateOrders = null,
         private readonly DeliverySeparation $separation = new DeliverySeparation(),
+        private readonly ?SeparateOrderSplitter $splitter = null,
     ) {
     }
 
@@ -190,6 +193,13 @@ class DeliveryPlanService
      * countryMode): whether they are possible and, when the cart has some,
      * every order the checkout will place with its calculated cart.
      *
+     * "groupNumbers": the display number per group, in the order the checkout
+     * places the deliveries (SeparateOrderSplitter::placingOrder(): those that
+     * become separate orders first, the main order's last; otherwise cart
+     * order), then the manual rule's deliveries without items. With every
+     * delivery as its own order, delivery n is "separateOrders.orders[n-1]"
+     * and the n-th order placed.
+     *
      * "splitRequired": the cart's items carry two or more separation keys
      * (DeliverySeparationInterface), the cart may be split and the plan is on,
      * so it can't be switched off. "moveTargetsByItem": per top-level line
@@ -210,7 +220,7 @@ class DeliveryPlanService
         $moveTargetsByItem = $this->moveTargetsByItem($lineItemIds, $moveTargets, $keys, $plan, $cart, $context);
 
         $groupNumbers = [];
-        foreach ($this->deliveryGroupIds($cart) as $groupId) {
+        foreach ($this->deliveryGroupIds($cart, $this->splitter?->placingOrder($cart, $context)) as $groupId) {
             $groupNumbers[$groupId] = \count($groupNumbers) + 1;
         }
         if ($strategy->allowsManualMoves()) {
@@ -411,12 +421,14 @@ class DeliveryPlanService
     }
 
     /**
+     * @param list<Delivery>|null $deliveries the cart's deliveries in another order; null: cart order
+     *
      * @return list<string>
      */
-    private function deliveryGroupIds(Cart $cart): array
+    private function deliveryGroupIds(Cart $cart, ?array $deliveries = null): array
     {
         $ids = [];
-        foreach ($cart->getDeliveries() as $delivery) {
+        foreach ($deliveries ?? $cart->getDeliveries() as $delivery) {
             $info = $delivery->getExtension(DeliveryGroupInfo::EXTENSION);
             $ids[] = $info instanceof DeliveryGroupInfo ? $info->getGroupId() : DeliveryPlan::MAIN_GROUP;
         }

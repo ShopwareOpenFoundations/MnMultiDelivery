@@ -18,8 +18,8 @@ permissions:
 # Third-party actions are pinned to a commit (release tag in the comment), never to a branch.
 # Still floating: setup-extension's nested calls (shopware/setup-shopware@main,
 # shopware/github-actions/shopware-version@main) are pinned by shopware/github-actions itself, not here.
-# The skip check's --min-tests floors equal the suite counts of 2.1.0 (158 unit tests; 26 integration
-# tests incl. the Store API, separate-order and delivery separation tests); raise them when the suites grow.
+# The skip check's --min-tests floors equal the suite counts of 2.1.0 (167 unit tests; 29 integration
+# tests incl. the Store API, separate-order, delivery separation and delivery numbering tests); raise them when the suites grow.
 
 jobs:
     versions:
@@ -86,7 +86,7 @@ jobs:
             # Allowed: the SwagCommercial parity check (Commercial isn't installed in CI; run by hand
             # before a release, ADR-0008). Anything else skipped fails the job.
             - name: No unexpected skips
-              run: php tests/ci/check-skips.php "$RUNNER_TEMP/junit-unit.xml" --min-tests 158 --allow 'Mn\MultiDelivery\Tests\Unit\Strategy\WarehouseStrategyParityTest::*'
+              run: php tests/ci/check-skips.php "$RUNNER_TEMP/junit-unit.xml" --min-tests 167 --allow 'Mn\MultiDelivery\Tests\Unit\Strategy\WarehouseStrategyParityTest::*'
 
     # Committed builds (a Composer install needs no Node): sources must not change without a recorded
     # rebuild (tests/ci/check-builds.php).
@@ -157,7 +157,7 @@ jobs:
 
             # No skip allowed: a skip means missing seed data or a missing fixture.
             - name: No unexpected skips
-              run: php custom/plugins/MnMultiDelivery/tests/ci/check-skips.php "$RUNNER_TEMP/junit-integration.xml" --min-tests 26
+              run: php custom/plugins/MnMultiDelivery/tests/ci/check-skips.php "$RUNNER_TEMP/junit-integration.xml" --min-tests 29
 
             - name: Keep the JUnit report
               if: ${{ always() }}

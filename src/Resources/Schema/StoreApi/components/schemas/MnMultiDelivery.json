@@ -98,7 +98,7 @@
                         "additionalProperties": {
                             "type": "integer"
                         },
-                        "description": "Display number per group id. When empty, it is serialised as an empty JSON list ([]), not as an object."
+                        "description": "Display number per group id, in the order the checkout places the deliveries: while deliveries become separate orders, those first (in cart order), then the deliveries of the main order; otherwise in cart order. Deliveries the customer added that have no items yet come last. With every delivery as its own order (countryMode allSeparate), delivery n is separateOrders.orders[n-1] and the n-th order placed. When empty, it is serialised as an empty JSON list ([]), not as an object."
                     },
                     "extraShippingCosts": {
                         "type": [

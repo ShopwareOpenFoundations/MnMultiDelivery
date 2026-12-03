@@ -199,6 +199,95 @@ class SeparateOrderSplitterTest extends TestCase
         static::assertNull($this->splitter(SplitSettings::COUNTRY_ALL_SEPARATE, true)->split($cart, $this->context));
     }
 
+    /**
+     * Every delivery its own order: the deliveries in the order their orders
+     * are placed (separate orders in cart order, the main order last), for
+     * the manual rule, rules without a "main" group and the fallbacks.
+     *
+     * @return iterable<string, array{list<array{string, ?string, array<string, int>}>, list<string>}>
+     */
+    public static function placingOrders(): iterable
+    {
+        yield 'manual, main at home: main last' => [
+            [['main', null, ['item-main' => 1]], ['delivery-2', null, ['item-delivery-2' => 1]], ['delivery-3', self::AUSTRIA, ['item-delivery-3' => 1]]],
+            ['delivery-2', 'delivery-3', 'main'],
+        ];
+        yield 'manual, main abroad: the first home delivery last' => [
+            [['main', self::AUSTRIA, ['item-main' => 1]], ['delivery-2', null, ['item-delivery-2' => 1]], ['delivery-3', null, ['item-delivery-3' => 1]]],
+            ['main', 'delivery-3', 'delivery-2'],
+        ];
+        yield 'availability: the first home delivery last' => [
+            [['now', null, ['item-now' => 1]], ['later', null, ['item-later' => 1]]],
+            ['later', 'now'],
+        ];
+        yield 'delivery time, one abroad: the first home delivery last' => [
+            [['time-1', self::AUSTRIA, ['item-time-1' => 1]], ['time-2', null, ['item-time-2' => 1]], ['time-3', self::SWITZERLAND, ['item-time-3' => 1]]],
+            ['time-1', 'time-3', 'time-2'],
+        ];
+        yield 'everything abroad: cart order' => [
+            [['main', self::AUSTRIA, ['item-main' => 1]], ['delivery-2', self::SWITZERLAND, ['item-delivery-2' => 1]]],
+            ['main', 'delivery-2'],
+        ];
+        yield 'one home delivery, already last: unchanged' => [
+            [['now', self::AUSTRIA, ['item-now' => 1]], ['later', null, ['item-later' => 1]]],
+            ['now', 'later'],
+        ];
+    }
+
+    /**
+     * @param list<array{string, ?string, array<string, int>}> $deliveries
+     * @param list<string>                                     $expected
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('placingOrders')]
+    public function testEveryDeliveryModeListsTheDeliveriesInPlacingOrder(array $deliveries, array $expected): void
+    {
+        $items = [];
+        foreach ($deliveries as [, , $quantities]) {
+            $items += $quantities;
+        }
+        $cart = $this->cart($items, $deliveries);
+        $splitter = $this->splitter(SplitSettings::COUNTRY_ALL_SEPARATE, true);
+
+        static::assertSame($expected, $this->groupIds($splitter->placingOrder($cart, $this->context)));
+
+        // The orders split() builds come in the same order: the separate orders, then the main order (if any).
+        $split = $splitter->split($cart, $this->context);
+        static::assertNotNull($split);
+        $placed = array_map(static fn ($part) => $part->groupId, $split->parts);
+        if ($split->hasMainOrder()) {
+            // The main cart, placed last, holds exactly the items of the last delivery.
+            $kept = $expected[\count($expected) - 1];
+            static::assertSame(['item-' . $kept => 1], $this->quantities($split->mainCart));
+            $placed[] = $kept;
+        }
+        static::assertSame($expected, $placed);
+    }
+
+    public function testHybridModeListsTheDeliveriesAbroadFirst(): void
+    {
+        $cart = $this->cart(['sofa' => 3], [['main', null, ['sofa' => 1]], ['delivery-2', null, ['sofa' => 1]], ['delivery-3', self::AUSTRIA, ['sofa' => 1]]]);
+
+        static::assertSame(['delivery-3', 'main', 'delivery-2'], $this->groupIds($this->splitter(SplitSettings::COUNTRY_SEPARATE_ORDERS, true)->placingOrder($cart, $this->context)));
+    }
+
+    public function testCartOrderWhenNothingIsPlacedSeparately(): void
+    {
+        $cart = $this->cart(['sofa' => 2], [['main', null, ['sofa' => 1]], ['delivery-2', self::AUSTRIA, ['sofa' => 1]]]);
+
+        static::assertSame(['main', 'delivery-2'], $this->groupIds($this->splitter(SplitSettings::COUNTRY_SAME, true)->placingOrder($cart, $this->context)));
+        static::assertSame(['main', 'delivery-2'], $this->groupIds($this->splitter(SplitSettings::COUNTRY_ALL_SEPARATE, false)->placingOrder($cart, $this->context)), 'payment refuses separate orders: nothing is placed');
+    }
+
+    /**
+     * @param list<Delivery> $deliveries
+     *
+     * @return list<string>
+     */
+    private function groupIds(array $deliveries): array
+    {
+        return array_map(static fn (Delivery $delivery) => (string) $delivery->getExtensionOfType(DeliveryGroupInfo::EXTENSION, DeliveryGroupInfo::class)?->getGroupId(), $deliveries);
+    }
+
     private function splitter(string $mode = SplitSettings::COUNTRY_SEPARATE_ORDERS, bool $paymentAllowed = false): SeparateOrderSplitter
     {
         return new SeparateOrderSplitter(Fixtures::settings([

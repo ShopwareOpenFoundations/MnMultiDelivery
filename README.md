@@ -143,6 +143,7 @@ In both separate-order modes customers can also pick addresses in other countrie
 - **Payment:** each order is paid on its own and only the main order goes through the payment step. Separate orders are therefore only offered with the payment handlers in *Payment handlers that allow separate orders*; with other methods foreign addresses are not offered and the planner says why.
 - **Promotions and vouchers** stay on the main order. Minimum order values and rules are checked per order.
 - **Placing:** every order is calculated first, the main order included; if one has an error that blocks ordering, nothing is placed and the confirm page shows `error.MN_MULTI_DELIVERY__SEPARATE_ORDER_INVALID` (or Shopware's own message for the main order). If placing still fails halfway, the orders already placed are cancelled together with their open payments (their confirmation mails may already be out). Once every order is placed, the checkout succeeds: if linking the orders fails (after one retry) or a listener of `SeparateOrdersPlacedEvent` throws, it is logged and the orders stand, so a customer never places them twice. Separate orders are placed first, the main order last, and the main order is what the storefront and Store API return. If every delivery goes abroad, the last separate order takes that place.
+- **Numbering:** while deliveries become separate orders, the planner lists and numbers the deliveries in the order their orders are placed: those that become separate orders first (in the order of the cart's deliveries), then those that stay in the main order. With *Every delivery*, "Delivery n" in the planner, "Order n" in the summary and the n-th order number of the checkout are the same delivery, under every rule; the delivery that stays in the main order is listed last. The cart errors that name a delivery (`checkout.mn-multi-delivery-*`) use the same numbers.
 - The orders of one checkout are linked in the order custom field `mn_multi_delivery_orders` (`group`, `orders[]` with `id`, `orderNumber`, `country`, `countryIso`, `amountTotal`, `currencyIso`).
 - **Finish page:** every order of the checkout is shown in full (address, shipping and payment method, items), and the summary lists each order's totals and the sum. Only orders of the logged-in customer are loaded. The customer account lists the linked orders on each order's details.
 - **Cart storage:** the main order and every separate order are calculated as copies with tokens of their own, never the customer's cart token. Shopware stores a cart while calculating it when product data was reloaded; those copies are deleted right away, so previews never change the customer's cart.
@@ -193,7 +194,7 @@ All routes need a logged-in customer (guests included; otherwise `403`) and use 
 | `moveTargets` | the [group ids](#delivery-groups) items can be moved to |
 | `moveTargetsByItem` | per line item id, the `moveTargets` that item may be moved to (without a [separation policy](#keeping-items-apart): all of them) |
 | `splitRequired` | the cart holds items that must not share a delivery and the plan is on: `toggle` with `enabled: false` is refused |
-| `groupNumbers` | the display number per group id |
+| `groupNumbers` | the display number per group id: the order the checkout places the deliveries (while deliveries become separate orders: those first, the main order's last; otherwise the cart's order), then the manual rule's deliveries without items. With every delivery as its own order, delivery *n* is `separateOrders.orders[n-1]` |
 | `shippingCountryId` | the shipping country |
 | `addressIds` | the addresses a delivery may use; with separate orders also addresses in other countries |
 | `extraShippingCosts` | what the split adds to the shipping costs compared with a single delivery (what *ship everything together* saves), or `null` when the cart isn't split |
@@ -440,7 +441,7 @@ Customize the templates with `{% sw_extends %}` and these blocks. Keep the form 
 - **Planner**, `@Storefront/storefront/component/mn-multi-delivery/planner.html.twig`:
   - `component_mn_multi_delivery`, with `_heading`, `_blocked`, `_intro`
   - `_strategies`, `_strategy_option`
-  - `_list`, `_item`, `_item_header`, `_item_title`, `_item_meta`
+  - `_list`, `_item`, `_item_header`, `_item_title`, `_item_meta`. `_list` iterates `page.cart.deliveries` sorted by `md.groupNumbers` (the variable `mnDeliveries`, the order the checkout places the deliveries; since 2.1.0); an override of the whole `_list` block should keep that sort, or "Delivery n" no longer matches "Order n"
   - `_item_settings`, `_item_address`, `_item_shipping_method`
   - `_item_positions`, `_item_position`, `_item_position_label`, `_item_position_move`
   - `_item_new_address` (the *New address* form of a delivery)
