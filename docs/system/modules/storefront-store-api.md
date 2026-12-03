@@ -103,3 +103,6 @@ Git history is short (10 commits, `git log` in plugin dir). Most touched in thes
 - Why does the delivery note use a custom config key instead of a dedicated API, and is a storefront or API way to download per-delivery notes planned? (plugin author)
 - ~~Are the committed `dist` files built by CI or by hand?~~ By hand in a shop, recorded with `check-builds.php --write`; CI checks the hash (ADR-0015).
 - Should the mail date format follow the mail's locale? (product owner)
+
+## Learnings and decisions (FEAT-0001 retro)
+- [LRN-0002](../../../knowledge/learnings/LRN-0002-check-behaviour-claims-against-code-before-planning.md): Every documented error code, refusal or "no effect" is backed by a test assertion or a cited code line; docs copy codes from the test.

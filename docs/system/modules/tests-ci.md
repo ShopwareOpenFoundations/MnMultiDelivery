@@ -79,3 +79,9 @@ Not covered by automated tests (README *Known limitations*): the storefront cont
 ## Open questions
 - Should `admin-overrides.json` list more components? Today the plugin overrides only `sw-order-detail`. [verified for the JSON]
 - Policy for reacting to a red trunk leg isn't written down.
+
+## Learnings and decisions (FEAT-0001 retro)
+- [LRN-0003](../../../knowledge/learnings/LRN-0003-run-suites-locally-the-way-ci-runs-them.md): Before a push, run the suites as CI does: example plugin active, lowest core and lowest PHPStan leg; assert containment on extensible registries; hash `git ls-files` content.
+- [LRN-0005](../../../knowledge/learnings/LRN-0005-integration-kernel-and-cart-persistence-quirks.md): Integration kernel quirks (memoized config, cart and context persistence): clean rows by token, write and restore settings, export conditionally seeded fixtures.
+- [LRN-0007](../../../knowledge/learnings/LRN-0007-verify-history-rewrites-per-commit.md): Release tools verify a history rewrite per commit, compare remote with replaced ids and local refs by command, scratch git work sets an explicit identity.
+- [LRN-0008](../../../knowledge/learnings/LRN-0008-close-releases-only-after-the-post-publish-task.md): A release isn't closed until the after-publish task ran; each owner step gets a checkable line (Packagist JSON, rulesets, `ls-remote`).

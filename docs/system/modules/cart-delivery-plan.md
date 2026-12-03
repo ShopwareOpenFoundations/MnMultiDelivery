@@ -79,3 +79,8 @@ Git commit counts: DeliveryPlanService.php 5, SplitSettings.php 4, services.php 
 - Should a rejected address/shipping method fall back silently, or should the customer see an error? Plugin author / product owner.
 - Is it intended that error codes live both in `MultiDeliveryException` and the controller? Plugin author.
 - Why do custom field names differ from set names (`mn_multi_delivery_orders` vs `mn_multi_delivery_order`)? Plugin author.
+
+## Learnings and decisions (FEAT-0001 retro)
+- [LRN-0001](../../../knowledge/learnings/LRN-0001-observe-lifecycle-steps-before-documenting-them.md): Observe install, uninstall and code removal (incl. stored carts) in a throwaway shop before documenting them.
+- [LRN-0006](../../../knowledge/learnings/LRN-0006-uninstall-runs-without-the-plugins-container.md): Uninstall code runs on a container without the plugin: only `Connection` and parameters, no `CartPersister::save()`, no tokens in logs, bounded batches.
+- [ADR-0016](../../../knowledge/decisions/ADR-0016-uninstall-cleans-stored-carts.md): Uninstall strips `mnDeliveryPlan` and other plugin extensions from stored carts with a direct, batched pass (`StoredCartCleaner`).

@@ -143,3 +143,7 @@ Other fragility
 ## Changes after mapping
 - 1.4.0 (ADR-0004): main-cart blocking errors are checked before anything is placed; `link()` is retried once and its failure logged; `SeparateOrdersPlacedEvent` listener exceptions are logged; cancelled orders also get their open payment transactions cancelled. The risks above about these points are resolved [verified, unit tests].
 - 2.0.0 (FEAT-0001): integration tests place real separate orders; the customer's stored context is put back after an all-abroad or failed checkout (it ended up under a separate order's token, which logged the customer out); a failing main-cart discard or customer-cart delete is logged and no longer cancels placed orders. [verified]
+
+## Learnings and decisions (FEAT-0001 retro)
+- [LRN-0004](../../../knowledge/learnings/LRN-0004-order-route-persists-the-context.md): The order route persists every context; snapshot the shopper's saved context before placing separate orders and restore it (delta on success, snapshot on failure); test "still logged in" via `GET /store-api/context`.
+- [ADR-0004](../../../knowledge/decisions/ADR-0004-separate-orders-compensation.md) (follow-up 2.0.0): separate orders restore the customer's saved context after placing (T6b).

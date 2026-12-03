@@ -21,3 +21,30 @@ Date: 2026-11-30 (T9). Evidence: `evidence/t9-gate.md` (this task), `evidence/ci
 | R13 | SECURITY.md (foundation, no guarantee; Shopware's security reporting form; what to include; what may happen next; supported versions) and CONTRIBUTING.md (setup, tests, test-shop rules, builds, conventions, submitting) | `t9-gate.md` *Consistency* |
 | R14 | 2.x: 12 months after 3.0.0, best effort, in README, compatibility.md, CHANGELOG and SECURITY.md | same |
 | R15 | Publish steps written (RELEASING.md section 5, steps 1–13, including the security setting and the rulesets after publishing); followed by the owner, confirmed by T11 | `RELEASING.md` |
+
+## After publishing (T11 closing, 2026-12-03)
+Checked read-only on 2026-12-03: public CI runs `46446083524` (`main`, green) and `46447583553` (tag `2.0.0`, 9 jobs green: versions, tag check, builds, PHPStan and unit on 6.7.14.0 and 6.7.16.2, integration on 6.7.14.0, 6.7.16.2 and trunk; 21 integration tests per leg, 0 failures, 0 skipped); tag `2.0.0` annotated on `ca7a53d` = remote `main`, created after the `main` run turned green; `git ls-remote origin` equals the local refs (tags `1.0.0`–`1.4.0`, `2.0.0`, no `v*`, no replaced old id). Packagist: `mnaczenski/multi-delivery` not registered; repository rulesets not set. The owner deferred both (RELEASING.md section 5, steps 11 and 13) and closed T11 without the install from Packagist.
+
+| Req | Status | Evidence |
+|---|---|---|
+| G1: 2.0.0 published on GitHub and Packagist | **partially met** | GitHub: tag `2.0.0` on `ca7a53d`, public repo. Packagist: package `mnaczenski/multi-delivery` doesn't exist (404, 2026-12-03) |
+| G2: 3 months after publishing, installs from Packagist with the README; public CI green | not yet measurable (due ~2027-02-28) | CI green today (run 46447583553); the Packagist part is blocked until G1 is complete |
+| R1 no live-shop references in files, history, tags | met | `evidence/rewrite.md` step 6/7: `check-terms.py files/history/objects` 0 hits on the rewritten repo; remote refs equal local refs (ls-remote vs show-ref, 2026-12-03). Images/video: owner-accepted exception (PRD decision log). T11's re-check before tagging isn't recorded |
+| R2 all identities `m.naczenski@shopware.com` | met | `rewrite.md`: `idents` 40 commits/tags, 0 wrong; `2.0.0` tagger checked 2026-12-03 |
+| R3 content kept apart from removed references | met | `rewrite.md`: `verify-rewrite.py` PASS, 38 commits, positive control + break run |
+| R4 public repo holds only cleaned history, tags 1.0.0–1.4.0 | met | `git ls-remote origin` 2026-12-03: tags `1.0.0`–`1.4.0`, `2.0.0`, no `v*`, ids equal local, 0 replaced old ids; old workflow runs deleted |
+| R5 Store API integration tests in CI | met | run 46447583553 JUnit: `DeliveryPlanRouteTest` 8 cases green on 6.7.14.0 and 6.7.16.2; local table above, R5, `evidence/t5-store-api.md` |
+| R6 separate orders integration tests in CI | met | same run: `SeparateOrderPlacementTest` 5 cases green; `evidence/t6-separate-orders.md`, `t6b-context.md` |
+| R7 known limitations in README | met | local table above, R7; SwagCommercial 7.16.0 checked by hand (`t9-gate.md`) |
+| R8 full suite on 6.7.14 and newest 6.7 in public CI | met | run 46447583553: static and integration jobs on 6.7.14.0 and 6.7.16.2, skip checks green, example plugin installed |
+| R9 API review, changes in changelog, binding promise, ADR-0011 superseded | met | `api-review.md`, CHANGELOG 2.0.0, ADR-0014, `knowledge/INDEX.md` |
+| R10 tag only after R1–R9 and green CI | met | `main` run 46446083524 green ~15:08:57Z, tag created 15:12:13Z on the same commit; tag run green incl. tag-check job |
+| R11 README covers install etc.; works from README alone | **partially met** | README content and flow verified locally with a git-archive zip as Composer artifact (local table above, R11, `t9-gate.md`). The AC's final check (install from Packagist, T11) is impossible: package not on Packagist |
+| R12 data page complete and matches observed uninstall | met | local table above, R12 (observed with/without keeping data), `evidence/t9c-carts.md` |
+| R13 SECURITY.md, CONTRIBUTING.md | met | local table above, R13 |
+| R14 12-month 2.x support stated | met | README, compatibility.md, CHANGELOG, SECURITY.md |
+| R15 publish steps written and followed | **partially met** | RELEASING §5 steps 1–10 and 12 followed (force-push, old tags deleted, 1.3.0 tagged, old runs deleted, 2.0.0 tagged after green CI). Step 11 (Packagist) not done → AC "the Packagist package exists" fails; step 13 (rulesets) not done |
+
+**Counts (R1–R15):** met 13, partially met 2 (R11, R15), not met 0. Goals: G1 partially met, G2 not yet measurable.
+
+Open owner steps: RELEASING.md section 5 step 11 (Packagist submit and GitHub hook), step 13 (rulesets); then the README install from Packagist in a throwaway shop (R11 final, R15 Packagist part).
